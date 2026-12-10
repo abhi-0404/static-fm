@@ -76,6 +76,8 @@ export interface WorldMap {
   ramps: { pos: Vec2; heading: number; length: number; width: number }[];
   /** Road intersections, useful for spawning and AI navigation. */
   intersections: Vec2[];
+  /** Parks and plazas: blocks left free of buildings (render paints them green). */
+  parks?: Rect[];
 }
 
 export interface Prop {
