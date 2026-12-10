@@ -1,0 +1,264 @@
+/**
+ * Simulation contracts. The sim is pure TypeScript (no three.js, no DOM), so it runs in Node for tests and bots.
+ *
+ * Coordinates: ground plane (x, z) in metres. x grows east, z grows south. y is up (render only).
+ * Heading: radians; forward vector = (cos(heading), sin(heading)) in (x, z).
+ * In three.js an object with this heading uses rotation.y = -heading (model's forward = +x).
+ * Fixed step: SIM_DT seconds. Speeds in m/s; the HUD shows km/h (x 3.6).
+ */
+import type { EventBus, PropKind } from '../core/events';
+
+export const SIM_DT = 1 / 60;
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+/** Axis-aligned rectangle on the ground plane. */
+export interface Rect {
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
+export type ZoneKind = 'downtown' | 'docks' | 'beach' | 'hills' | 'old_town';
+
+export interface Building {
+  id: number;
+  rect: Rect;
+  height: number;
+  /** Hex colour like '#c86a4a'. */
+  color: string;
+  /** Optional neon sign text facing the nearest road. */
+  sign?: string;
+  zone: ZoneKind;
+}
+
+export interface Road {
+  id: number;
+  name: string;
+  /** Centre line from a to b; roads are axis-aligned. */
+  a: Vec2;
+  b: Vec2;
+  width: number;
+  axis: 'x' | 'z';
+}
+
+export interface Landmark {
+  id: string;
+  name: string;
+  /** Short flavour line used by templates and prompts. */
+  blurb: string;
+  pos: Vec2;
+  radius: number;
+  zone: ZoneKind;
+}
+
+export interface District {
+  id: ZoneKind;
+  name: string;
+  rect: Rect;
+}
+
+export interface WorldMap {
+  seed: number;
+  /** Playable bounds; outside is water or hills (solid). */
+  bounds: Rect;
+  roads: Road[];
+  buildings: Building[];
+  landmarks: Landmark[];
+  districts: District[];
+  /** Water area (the coast); vehicles that drive in get reset to the nearest road. */
+  water: Rect[];
+  /** Ramps: driving over one at speed launches the car (big_air events). */
+  ramps: { pos: Vec2; heading: number; length: number; width: number }[];
+  /** Road intersections, useful for spawning and AI navigation. */
+  intersections: Vec2[];
+}
+
+export interface Prop {
+  id: number;
+  kind: PropKind;
+  pos: Vec2;
+  /** Once smashed it flies off and stops colliding. */
+  smashed: boolean;
+  /** Visual tumble after smash (render only). */
+  vel: Vec2;
+  spin: number;
+}
+
+export type VehicleRole = 'parked' | 'traffic' | 'player' | 'police' | 'abandoned';
+
+export interface VehicleModel {
+  id: string;
+  /** Original model names (fiction), e.g. "Vesta Comet". */
+  name: string;
+  length: number;
+  width: number;
+  maxSpeed: number;
+  accel: number;
+  grip: number;
+  mass: number;
+  kind: 'compact' | 'sedan' | 'muscle' | 'van' | 'police' | 'taxi';
+}
+
+export interface Vehicle {
+  id: number;
+  model: VehicleModel;
+  color: string;
+  role: VehicleRole;
+  pos: Vec2;
+  heading: number;
+  /** Velocity in world space (m/s). */
+  vel: Vec2;
+  /** Yaw rate rad/s. */
+  angVel: number;
+  /** Steering input -1..1 as last applied (render uses it for wheels). */
+  steer: number;
+  /** 0..1 damage; at 1 the car smokes and is slow. */
+  damage: number;
+  /** Height above ground while airborne (render only, plus air-time events). */
+  airY: number;
+  airVelY: number;
+  sirenOn: boolean;
+  /** Traffic AI: current target node in the road graph, if any. */
+  aiTarget?: Vec2;
+}
+
+export interface Pedestrian {
+  id: number;
+  pos: Vec2;
+  heading: number;
+  speed: number;
+  color: string;
+  /** Diving out of the way (cosmetic, never hurt). */
+  panic: number;
+}
+
+export interface PlayerState {
+  mode: 'foot' | 'vehicle';
+  /** Position on foot (when in a vehicle this follows the vehicle). */
+  pos: Vec2;
+  heading: number;
+  vehicleId: number | null;
+  cash: number;
+  /** 0..5 stars. Fractional internally, the HUD shows Math.ceil. */
+  heat: number;
+  busted: boolean;
+  /** Seconds since last seen by police (heat decays after a cooldown). */
+  unseenFor: number;
+}
+
+export interface InputState {
+  throttle: number; // 0..1
+  brake: number; // 0..1 (also reverse when slow)
+  steer: number; // -1 (left) .. 1 (right)
+  handbrake: boolean;
+  /** Edge-triggered: enter/exit vehicle this tick. */
+  interact: boolean;
+  /** On-foot movement in camera-relative axes is resolved by the caller into world axes. */
+  moveX: number; // -1..1 world x
+  moveZ: number; // -1..1 world z
+  sprint: boolean;
+}
+
+export const NO_INPUT: Readonly<InputState> = Object.freeze({
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  handbrake: false,
+  interact: false,
+  moveX: 0,
+  moveZ: 0,
+  sprint: false,
+});
+
+export type GigType = 'delivery' | 'pickup' | 'getaway' | 'smash' | 'tour' | 'race';
+
+/** A step the player must reach. `at` is a landmark id or an intersection index ("ix:12"). */
+export interface GigStep {
+  label: string;
+  at: string;
+  /** Seconds allowed for this step (0 = no limit). */
+  timeLimit: number;
+}
+
+/** A playable gig. Generated by AI or templates, then validated by src/ai/schemas.ts before the sim accepts it. */
+export interface GigSpec {
+  id: string;
+  type: GigType;
+  title: string;
+  giver: string;
+  brief: string;
+  steps: GigStep[];
+  payout: number;
+  /** Optional twists the sim enforces. */
+  rules: {
+    maxHeat?: number; // fail if heat goes above
+    noDamage?: boolean; // bonus lost if vehicle damage rises > 0.25
+    smashTarget?: { kind: PropKind; count: number };
+    loseHeatFrom?: number; // getaway: start at this heat and get to 0
+  };
+  /** Which tier produced it: 'remote' | 'browser' | 'template'. */
+  source: string;
+}
+
+export interface ActiveGig {
+  spec: GigSpec;
+  stepIndex: number;
+  stepTime: number;
+  totalTime: number;
+  damageAtStart: number;
+  smashed: number;
+  status: 'active' | 'done' | 'failed';
+}
+
+export interface SimStats {
+  crashes: number;
+  nearMisses: number;
+  propsSmashed: number;
+  carsTaken: number;
+  chasesEscaped: number;
+  busts: number;
+  gigsDone: number;
+  topSpeed: number;
+  distance: number;
+  airTime: number;
+}
+
+export interface SimState {
+  time: number;
+  tick: number;
+  world: WorldMap;
+  player: PlayerState;
+  vehicles: Vehicle[];
+  peds: Pedestrian[];
+  props: Prop[];
+  gig: ActiveGig | null;
+  /** Gigs offered on the contract board (the UI shows them). */
+  offers: GigSpec[];
+  stats: SimStats;
+  /** Current street / district names under the player, for HUD and events. */
+  street: string;
+  district: string;
+}
+
+/** Public API of the simulation, used by render, UI, radio, tests and bots. */
+export interface SimApi {
+  readonly state: SimState;
+  readonly events: EventBus;
+  /** Advance one fixed step (SIM_DT). */
+  step(input: InputState): void;
+  /** Offer a validated gig on the board (called by the gig director). */
+  addOffer(spec: GigSpec): void;
+  /** Start a gig from the offer list by id. Returns false if unknown or one is active. */
+  startGig(id: string): boolean;
+  abandonGig(): void;
+  /** Resolve a gig step target ("landmark id" or "ix:N") to a position, or null if invalid. */
+  resolveTarget(at: string): Vec2 | null;
+  /** Debug/test helpers. */
+  teleport(pos: Vec2): void;
+  setHeat(h: number): void;
+}

@@ -1,0 +1,395 @@
+ Ultimate AI Game Hackathon | Starfield Labs 
+ Skip to content lablab.ai continues as LABS Starfield Labs · Same founders, a bigger playground. 
+ LABS Starfield Labs 
+ Join a hackathon 
+ Join a hackathon
+ Browse hackathons Running, upcoming, and past hackathons 
+ Leaderboard Builders ranked by their points, all time 
+ Partner with us 
+ Partner with us
+ Host a hackathon Run your hackathon on Starfield Labs 
+ Private build days Hackathons and workshops for your team 
+ Become a partner Bring your tools and prizes to our builders 
+ Resources 
+ Resources
+ Tutorials Short guides to building with agents 
+ Articles Insights on building with agents 
+ Technologies AI models and tools, A to Z 
+ Help desk Questions about an event or your account 
+ About Who we are, part of Starfield 
+ FAQ Answers to common questions 
+ Hackathon rules Submission, judging and fair play 
+ Coming from lablab.ai? LabLab AI is now Starfield Labs 
+ Search 
+ Theme: System Theme 
+ Light 
+ Dark 
+ System 
+ Theme 
+ Search 
+ ← All hackathons 
+ Running 
+ Online
+ Nov 30, 2026 – Jan 31, 2027
+ Ultimate AI Game Hackathon
+ Took the week off for GTA VI? Respect. Now build your own game. Inspired by GTA VI.
+ Event info Live 
+ Grand prize
+ PS5 Pro
+ + GTA VI
+ for every member of the winning team
+ 1 prize
+ Registration open until Jan 31, 2027
+ ★ +500 XP when you join. Climb to Overpowered builder 
+ ⋯ Share or connect an agent Share 
+ Share on Facebook (opens in a new tab) 
+ Share on LinkedIn (opens in a new tab) 
+ Share on X (opens in a new tab) 
+ Share on Pinterest (opens in a new tab) 
+ See the leaderboard 
+ Connect an agent
+ MCP server URL 
+ Copy URL 
+ Claude Code command 
+ Copy command 
+ Add to calendar 
+ Kick-off Nov 30, 2026, 18:00 GMT+1 
+ Closes Jan 31, 2027, 23:59 GMT+1 
+ Technologies
+ Claude Code 
+ Codex 
+ Antigravity 
+ Gemini 
+ DeepSeek 
+ Qwen 
+ Cloudflare Workers AI 
+ ElevenLabs 
+ Stability AI 
+ + 9 more technologies 
+ Live
+ Real numbers from this event, nothing made up.
+ Key dates
+ Your time Event time UTC 
+ Registration opens Nov 27, 2026, 12:00 GMT+1 
+ Build window Nov 30 to Jan 31 · 9 weeks 
+ Registration and submissions close Jan 31, 2027, 23:59 GMT+1 
+ Shown in the event's time zone (Warsaw).
+ Share 
+ Share on Facebook (opens in a new tab) 
+ Share on LinkedIn (opens in a new tab) 
+ Share on X (opens in a new tab) 
+ Share on Pinterest (opens in a new tab) 
+ See the leaderboard 
+ Connect an agent
+ MCP server URL 
+ Copy URL 
+ Claude Code command 
+ Copy command 
+ Overview
+ New mission unlocked
+ Builda a playable game with AI. Online and free, solo or in a crew of up to six, and no coding experience needed. The build is open now, and submissions close on 31 January 2027.
+ You waited 13 years for GTA VI. Maybe you took the week off to play it. Fair. But somewhere between the main story and your fifth sunset drive, you caught yourself thinking: “I’d have built this differently.” Good. Now you can.
+ Use AI to make the game you’ve always wanted to play: write it, code it, design the world, cast the characters, give them voices, and ship something people can actually play. Two months. One open brief. A crew of up to six.
+ PS5 Pro + GTA VI for every member of the winning team 
+ 1 brief build your ultimate AI game · see the mission → 
+ 1 to 6 people per crew · who it’s for → 
+ Why take part
+ Six reasons to put the controller down (for a bit)
+ 01 Stop playing someone else’s world. Build yours.
+ Make the game you’ve always wanted to play, at a level you’d actually ship. It's yours to keep: publish it, keep building it, or turn it into a studio.
+ 02 Win a PS5 Pro + GTA VI For every member of the winning team. Already own it? Gift it to the friend who’s been watching you play. 
+ 03 Two months, not a weekend Time to build something real. And yes, you can finish your playthrough first. 
+ 04 Any AI, any engine Your loadout, your call: models, tools and stack. 
+ 05 Unlock the achievement A certificate for every submitted project. Finalists and winners unlock rarer ones. 
+ 06 Compete with the best A hard, open brief and strong rivals. Leave with a portfolio piece, not just a save file. 
+ The challenge
+ Main quest: build your ultimate AI game
+ Build a game with AI. Use it across the whole build: engineering, systems and content. Any genre, any platform, any engine. Open world optional.
+ This hackathon is for everyone who loves games and wants to build with AI: developers, designers, writers, artists and curious first-timers. We look at the whole game, from the first concept to the final output: the idea, how it plays, how it looks and sounds, how AI is used, and how it is built.
+ Four side quests
+ Pick the ones your game needs
+ World design Maps, levels and environments. Hand-built, generated, or both.
+ Game mechanics Movement, physics, combat: the rules that make it play.
+ Controls Input, camera, and that feeling when the handling is just right.
+ Characters Heroes and NPCs who feel alive, not ones who walk into walls.
+ These are side quests, not tracks. 
+ Main rule: put it in your README: which tools and models you used, and what each one did.
+ Technology & access
+ A studio’s worth of tools, on your laptop
+ Rockstar spent more than a decade on GTA VI, with a studio of thousands. You get two months, a crew of six, and AI that can generate code, concept art, 3D models, animation, voices, music and video, and help with the story too. We’re not saying you’ll out-build Rockstar. We’re saying it’s never been this close.
+ Use anything you like: paid or open source, through an API or on your own machine. Everything below is a suggestion: the loadout we would pick today. We’ll keep it updated as tools change.
+ New to this? Take Route 1 and start with the first tutorial : a coding agent builds a browser game with you in about 40 minutes.
+ Pick a route
+ Route 1 The fast lane: a web game plus a coding agent
+ A coding agent (Claude Code, Codex or similar) writes a browser game in three.js, Babylon.js, Phaser or PixiJS, and tests it in a real browser. This is the easiest route: solo developers have reported full 3D browser games in days to weeks.
+ Route 2 The studio route: an engine plus an agent
+ Godot, Unity or Unreal, with an agent connected to the editor. Godot and Unity have working connections today. Unreal’s is experimental.
+ Tools you can use
+ None of these is required. Check each tool’s licence and plan before you ship anything it makes.
+ Code
+ 6 tools Claude Code · OpenAI Codex · Google Antigravity · Gemini API · DeepSeek · Qwen 
+ Claude Code , Anthropic’s coding agent. Get it Docs 
+ OpenAI Codex , OpenAI’s coding agent. Docs Plans 
+ Google Antigravity , Google’s agent-first coding tool. Get it 
+ Gemini API , Google’s models for your own tools. Docs 
+ DeepSeek , API and open-weight models. API docs 
+ Qwen , open-weight models you can run yourself. Models and code 
+ Game engines
+ 8 tools three.js · Babylon.js · PlayCanvas · Phaser · PixiJS · Godot · Unity · Unreal Engine 
+ three.js , 3D for the web. Website Docs 
+ Babylon.js , 3D for the web. Website Docs 
+ PlayCanvas , web engine with an online editor. Website Docs 
+ Phaser , 2D for the web. Website Docs 
+ PixiJS , fast 2D rendering for the web. Website 
+ Godot , free and open source. Website Docs 
+ Unity , with its own AI tools. Website Unity AI Docs 
+ Unreal Engine , for high-end 3D. Website Docs 
+ Testing
+ 3 tools Playwright · Chrome DevTools MCP · Scripted bots 
+ Playwright , so your agent can play, screenshot and test your game in a browser. Website Playwright MCP, for agents 
+ Chrome DevTools MCP , lets an agent inspect and debug your game in Chrome. Get it 
+ Scripted bots that play thousands of seeded matches. Write your own. 
+ Art and textures
+ 3 tools FLUX.2 · Z-Image · Any image model you like 
+ FLUX.2 , open image models from Black Forest Labs. Code and models 
+ Z-Image , an open image model. Code and models 
+ Any image model you like , with the art generated offline and shipped as files. 
+ 3D models and animation
+ 5 tools Meshy · Tripo · TRELLIS.2 · Mixamo · UniRig 
+ Meshy , text and image to 3D. Website Docs 
+ Tripo , text and image to 3D. Website Docs 
+ TRELLIS.2 , an open model from Microsoft you can run locally. Code and models 
+ Mixamo , rigging and animation. Website 
+ UniRig , open auto-rigging. Code 
+ Voice
+ 4 tools Kokoro · Qwen3-TTS · ElevenLabs · Inworld 
+ Kokoro , a small open voice model you can run yourself. Model 
+ Qwen3-TTS , open voice models. Code and models 
+ ElevenLabs , hosted voices. Website Docs 
+ Inworld , hosted voices and characters. Website Docs 
+ Music and sound
+ 4 tools ACE-Step · Stable Audio · Google Lyria · Web Audio API 
+ ACE-Step , an open music model you can run locally. Code and models 
+ Stable Audio , music and sound effects from Stability AI. Website 
+ Google Lyria , music through the Gemini API. Docs 
+ Web Audio API , to synthesise sound in the browser. Docs 
+ Trailer
+ 4 tools OBS Studio · Wan · Kling and Runway · Higgsfield AI 
+ OBS Studio , free screen capture for your own gameplay. Get it 
+ Wan , an open video model, on a rented GPU. Code and models 
+ Kling and Runway , hosted video models if you want AI shots. Kling Runway 
+ Higgsfield AI , cinematic AI video, with Kling, Veo, Wan and more in one studio. Website 
+ AI inside the game
+ 5 tools Cloudflare Workers AI · OpenRouter · WebLLM · Transformers.js · llama.cpp 
+ Cloudflare Workers AI , run models behind your own server. Docs 
+ OpenRouter , one API for many models, behind your own server. Docs 
+ WebLLM , run a small model in the player’s browser. Website 
+ Transformers.js , run models in the browser. Docs 
+ llama.cpp , for engines that can run a model locally. Code 
+ Three things earlier builders wish they’d known
+ 01 “Free” does not always mean free to ship.
+ Some free plans do not allow commercial use, or the tool keeps the rights. Check before you build on it, and keep a note of the tool, plan and date for every AI asset.
+ 02 Pay-per-second does not survive judging.
+ Live world models and some hosted AI services bill per second or per call, and judges must play free. Export what you generate, or keep live AI behind your own server with a spending cap and a fallback.
+ 03 Tools change while you build.
+ Over two months, services shut down and prices move. Download your assets early. The World Labs Marble API ends on 8 January 2027, and OpenAI’s older text-to-speech models retire on 6 January 2027.
+ Requirements and access
+ Required A playable game, made with the help of AI. 
+ Access Free to join. Bring your own tools and accounts. 
+ AI tools Any. Paid or open source, through an API or run locally. 
+ Engines Any. Unity, Unreal, Godot, the web, or your own engine. 
+ Help Ask the team and other builders on the Starfield Labs Discord . 
+ Tutorials
+ Four guides to get you building
+ Live now · 4 guides 
+ From first build to AI inside your game
+ Hands-on guides for this hackathon that take you from idea to playable game with AI, step by step. More drop during the build window.
+ 01 Build a Browser Game with a Coding Agent and Test It with Playwright Let Claude Code build a Phaser browser game, then test it in Chrome with Playwright. Intermediate · 40 min · Open → 
+ 02 Add Game Mechanics and Controls with a Coding Agent and Check Them with Test Bots Movement, physics, keyboard and gamepad controls, checked by test bots. Intermediate · 60 min · Open → 
+ 03 Make Game Art, Voices and Music with Open AI Models Sprites, voice lines and music with open models, with the licence of every asset logged. Intermediate · 90 min, mostly downloads · Open → 
+ 04 Run AI Inside Your Browser Game: Generated Levels and Talking NPCs Generated levels and NPC dialogue from a small model that runs in the player’s browser. Advanced · 90 min plus model download · Open → 
+ Who it's for
+ Wanted: anyone who loves games
+ Anyone who loves games and wants to build one with AI. You don’t need to be a developer: AI coding agents can write the code with you, and the tutorials walk you through it. Developers who already ship: come see how far AI can take a game.
+ Developers and AI builders
+ Use coding agents and generative models to build in weeks what used to take a studio a year.
+ Game developers
+ Bring your engine skills and see what AI does to your pipeline, from prototyping to polish.
+ Designers, artists and first-timers
+ Never coded? Direct the world, the story and the style, and let a coding agent build it with you. Start with the first tutorial.
+ Full crews
+ Up to 6 people. Split the job like a heist crew: code, world, story, art, audio and the trailer.
+ How you're scored
+ Four stats on your character sheet
+ Gameplay Is it fun? Do players say “one more run” at 2 a.m.?
+ Use of AI How effectively and creatively AI is used, in the pipeline and in the game.
+ Technical execution Mechanics, controls and performance. Smooth, stable, no game-breaking bugs.
+ Architecture and code How the game is engineered: structure, code quality and how the systems fit together. The part players never see, but judges do.
+ Evaluated by judges. Every project is reviewed by our judges, revealed soon. Exact scoring weights drop at kick-off.
+ How to join
+ Press start. Takes under a minute.
+ Now · 1 minute 
+ +500 XP Click Register on this page.
+ Sign in with Google, GitHub or email. No password to forget.
+ Answer a few quick questions and accept the event rules. Mission accepted.
+ Next 
+ Assemble your crew. Use the team finder or ask on the Starfield Labs Discord . Teams have 1 to 6 people.
+ Pick your loadout. See Technology & access above.
+ Pick your direction and start sketching your map.
+ Build window · open now 
+ Start building. The build window has been open since 30 November, and the tutorials are live. The kick-off live stream with the judges will be announced soon.
+ Submit by 31 January 2027, 23:59 CET. You can keep editing until the deadline.
+ ★ Ultimate builder 
+ Get set up in four steps
+ Register on this page and complete your profile. 
+ Join the Starfield Labs Discord to find teammates and get help. 
+ Pick your engine and AI tools. Anything goes. See the suggested loadout under Technology & access . 
+ Start with a tutorial. Four guides are live under Tutorials . 
+ Join the Starfield Labs Discord 
+ Prizes
+ Loot drop: PS5 Pro + GTA VI for every member of the winning team
+ PS5 Pro + GTA VI for every member of the winning team. Already own GTA VI? Gift the copy to whoever’s been watching over your shoulder. 
+ For the winning team
+ Starfield prize 
+ PS5 Pro Every team member 
+ GTA VI Every team member 
+ Certificates
+ Submit a project and you unlock a participation certificate. Finalists and winners unlock an achievement certificate.
+ Participation in Starfield Labs hackathons is voluntary. Prizes and opportunities depend on eligibility, availability and sponsors. Hackathon rules, prizes and terms may change or be canceled at our discretion. Submissions must be original. Prize distribution may take up to 90 days.
+ What to submit
+ Your save file: everything your entry needs
+ 01 A playable build
+ A web link, or a download for Windows, macOS or Linux.
+ Judges must be able to play it without paying for anything.
+ 02 How you used AI
+ Put it in your README: which tools and models you used, and what each one did.
+ 03 Your repository
+ One public GitHub repository with a README that explains how to run the game.
+ Never commit API keys or credentials. Use environment variables.
+ 04 Your video
+ Up to 5 minutes: a trailer or real gameplay, plus a short walkthrough of how you built it.
+ Instant game over 
+ A game the judges can't play
+ Characters, art, maps, music or code from GTA or any other game you don't hold the rights to
+ Submission form
+ Team name, project name, project description, PDF presentation, demo video (YouTube link or upload), playable build link and your public GitHub repository.
+ Guidelines
+ Who, what, how
+ Where and when Fully online, on Starfield Labs. Registration is open now; submissions close at the end of January 2027. Open to everyone, anywhere in the world. 
+ Who can join Anyone 18 or older. Starfield Labs staff can join but can't win prizes. 
+ Teams 1 to 6 people. No team yet? Use the team finder or ask on the Starfield Labs Discord . 
+ How to participate Register on this page. Everything happens on Starfield Labs, with live support on the Starfield Labs Discord . 
+ Allowed work The game must be new and built for this hackathon. Engines, libraries, models and your own earlier tools are fine; say what you reused. 
+ Rights Use only assets you made, generated or have the rights to. "Inspired by" means the vibe and the ambition, not copying another game's characters, art, maps or music. 
+ Event schedule
+ All times UTC
+ 27 November 2026 Registration opens. Register, assemble your crew and pick a direction. 
+ 30 November 2026, 17:00 · open now Build window opens. Start building any time. Tutorials are live, with more as we go, and we keep the AI game stack updated. 
+ Kick-off live stream · date to be announced Final rules, judges and scoring weights revealed. You don’t need to wait for it to start building. 
+ 31 January 2027, 22:59 Final boss: submissions close and editing locks (23:59 CET). 
+ Speakers, mentors & judges
+ Mentors, bosses and the people behind the event
+ Judges
+ People who make games and build with AI for a living. Your final bosses.
+ 🔒 Revealed soon 
+ Speakers and mentors
+ Kick-off talks and office hours on Discord during the build window. The helpful kind of NPC.
+ 🔒 Revealed soon 
+ Want to be a final boss? We're looking for judges who ship games or build with AI. Tell us about yourself. 
+ Community
+ Build in public. Bring your audience.
+ Discord Teammates and live help 
+ LinkedIn Starfield Labs 
+ Instagram @starfieldlabs 
+ Facebook Starfield Labs 
+ Your friends watched you play GTA VI all week. Now let them watch you build. Tell people you’re in, show your world as it takes shape, and post the clip that made your crew laugh.
+ 01 You're in Post that you've registered and what you plan to build. It's also the fastest way to find teammates. 
+ 02 Your world Share early screenshots, maps and characters. Other builders love work in progress. 
+ 03 Wins and fails The best generation, the worst bug, the car your physics engine launched into orbit at 3 a.m. Honest posts get the most love. 
+ 04 The trailer Every big game gets a trailer drop. Share yours and a link to play once you’ve submitted. 
+ Tag us so we can share your posts: Starfield Labs on LinkedIn and Instagram (@starfieldlabs) , and use #UltimateAIGame .
+ FAQ
+ 15 questions
+ Is it free? Yes. Joining is free.
+ I’m still mid-playthrough. Is that a problem? Not at all. Registration is open now and you have until the end of January 2027 to submit, so you can finish the story first. We won’t ask how many hours you’ve logged.
+ Is this an official GTA or Rockstar event? No. The hackathon is inspired by GTA VI, but Starfield Labs isn't affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
+ Can I use characters, maps or music from GTA? No. Use only assets you made, generated or have the rights to. That applies to every other game too. Taking inspiration is fine; copying isn't.
+ What do I have to build? A playable game, made with the help of AI. Any genre, any platform. See The challenge .
+ Does the AI have to be inside the game? No. Use AI however helps your game most: to code, design, write, generate art, worlds, voices or music. You can also put it in the gameplay, but you don't have to.
+ Which AI tools and engines can I use? Any. Paid or open source, through an API or on your own machine, with any engine. See the suggested loadout under Technology .
+ What are the judging criteria? Four things: gameplay, use of AI, technical execution, and architecture and code. Every project is reviewed by our judges. The weights are shared at kick-off.
+ What exactly do I need to submit? By the end of January 2027: a playable build, one public GitHub repository with a README that lists the tools and models you used and what each one did, and a video of up to 5 minutes. In the form you also add your team name, project name, description and a PDF presentation. Full details are under What to submit .
+ What can I win? Every member of the winning team gets a PS5 Pro and a copy of GTA VI. More partner prizes are coming soon.
+ How big can a team be? 1 to 6 people. Find teammates in the team finder or on the Starfield Labs Discord .
+ Can I use code I wrote before? Engines, libraries, models and your own tools are fine; say what you reused. The game itself must be new.
+ When does it start? It already has. The build window opened on 30 November 2026, and submissions close on 31 January 2027 at 23:59 CET. A kick-off live stream with the judges is coming, and we’ll announce the date here and on Discord.
+ Do I need Discord? No. Everything happens on Starfield Labs. The Starfield Labs Discord is optional live support.
+ Do I get a certificate? Yes, once you submit a project. Registering alone doesn't earn one. Finalists and winners get an achievement certificate.
+ Still stuck? Ask the team on the Starfield Labs Discord.
+ Ask on Discord 
+ Lv 1 0 XP 
+ Rookie
+ Read on to earn XP
+ Overview 
+ Why take part 
+ The challenge 
+ Technology & access 
+ Tutorials 
+ Who it's for 
+ How you're scored 
+ How to join 
+ Prizes 
+ What to submit 
+ Guidelines 
+ Event schedule 
+ Speakers, mentors & judges 
+ Community 
+ FAQ 
+ Ultimate AI Game Hackathon
+ Online · Nov 30, 2026 – Jan 31, 2027
+ Event info Live 
+ Grand prize PS5 Pro + GTA VI 
+ Register now → 
+ Registration opens 
+ Build window 
+ Registration and submissions close 
+ Contents Register now → 
+ Starfield Labs
+ Hackathons, tech events and the Starfield Labs Newsletter, for people who build with AI .
+ Starfield Labs on Instagram (opens in a new tab) 
+ Starfield Labs on Facebook (opens in a new tab) 
+ Starfield Labs on LinkedIn (opens in a new tab) 
+ Starfield Labs on X (opens in a new tab) 
+ Starfield Labs on Discord (opens in a new tab) 
+ Join a hackathon
+ Browse hackathons 
+ Leaderboard 
+ Partner with us
+ Host a hackathon 
+ Private build days 
+ Become a partner 
+ Resources
+ Tutorials 
+ Articles 
+ Technologies 
+ Help desk 
+ About 
+ FAQ 
+ Hackathon rules 
+ Coming from lablab.ai? 
+ Community
+ Discord ↗ (opens in a new tab) 
+ Company
+ Starfield ↗ (opens in a new tab) 
+ Security 
+ Contact us 
+ Contact support 
+ Legal
+ Terms 
+ Privacy notice 
+ Code of conduct 
+ Contributor guidelines 
+ © 2026 Starfield (opens in a new tab) 
+ Lab Explorer 
+ hello@starfieldlabs.ai support@starfieldlabs.ai 
+ 

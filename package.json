@@ -1,0 +1,29 @@
+{
+  "name": "static-fm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "STATIC FM: a low-poly city sandbox where an AI radio station narrates what you just did.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:bots": "vitest run tests/bots",
+    "test:e2e": "playwright test",
+    "mock-ai": "node server/mock-server.mjs"
+  },
+  "dependencies": {
+    "kokoro-js": "^1.2.1",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}
