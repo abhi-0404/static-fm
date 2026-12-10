@@ -1,0 +1,42 @@
+# STATIC FM AI proxy: Cloudflare Worker + Durable Object (SQLite) + Workers AI.
+#
+# Setup (details in server/README.md):
+#   1. pnpm dlx wrangler login            (uses YOUR Cloudflare account; no account id is stored in this file)
+#   2. pnpm dlx wrangler deploy -c server/wrangler.toml
+#   3. Set ALLOWED_ORIGIN below to the URL of the deployed game, then deploy again.
+#
+# Nothing in this file is secret. There are no API keys: the Workers AI binding is authorised by the account.
+
+name = "static-fm-ai"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+
+# Workers AI binding (env.AI).
+[ai]
+binding = "AI"
+
+# Global spend counter (env.BUDGET): one Durable Object with SQLite storage.
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "BudgetCounter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BudgetCounter"]
+
+# Optional response cache. Without it the Worker uses the Cache API, which only works on custom domains.
+# To use KV: pnpm dlx wrangler kv namespace create CACHE, then uncomment and paste the id it prints.
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "<kv namespace id>"
+
+[vars]
+# Browser origins allowed to call this Worker: a comma list, or "*" while testing.
+ALLOWED_ORIGIN = "http://localhost:5173"
+# Models tried in order. The catalog changes often: check `wrangler ai models` and edit this list freely.
+MODELS = "@cf/google/gemma-4-26b-a4b-it,@cf/ibm-granite/granite-4.0-h-micro,@cf/meta/llama-3.1-8b-instruct-fast"
+# Hard cap on model calls per UTC day, across everyone. When it is reached clients fall back to offline templates.
+DAILY_CALL_CAP = "3000"
+SESSION_PER_MINUTE = "8"
+SESSION_PER_DAY = "120"
+IP_PER_DAY = "400"

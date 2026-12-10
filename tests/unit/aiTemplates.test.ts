@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { AD_ANY, AD_BY_CLASS } from '../../src/ai/templates/radioAd';
+import { CALLER_SAYS, HOST_TO_CALLER } from '../../src/ai/templates/radioCaller';
+import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_REACT, DJ_TAG } from '../../src/ai/templates/radioDj';
+import { NEWS_FOLLOWUP, NEWS_HEADLINE } from '../../src/ai/templates/radioNews';
+import { TRAFFIC_ANY, TRAFFIC_HAZARD } from '../../src/ai/templates/radioTraffic';
+import { GIG_TEMPLATES } from '../../src/ai/templates/gigData';
+import { canFill, fill, ordinal, Picker } from '../../src/ai/templates/grammar';
+import { TemplateProvider } from '../../src/ai/templates';
+import { GIG_TYPES, SEGMENT_KINDS } from '../../src/ai/types';
+import { validateGig, validateNpc, validateRadio } from '../../src/ai/validate';
+import { Rng } from '../../src/core/rng';
+import { NPC_CHARACTERS } from '../../src/npc/characters';
+import { facts, gigReq, gigWorld, npcReq, radioReq, sampleBeat } from './aiFakes';
+
+const flat = (...pools: (readonly string[] | Record<string, readonly string[] | undefined>)[]): string[] =>
+  pools.flatMap((p) => (Array.isArray(p) ? p : Object.values(p).flatMap((v) => v ?? [])));
+
+describe('grammar', () => {
+  it('fills slots, capitalises {Slot}, and refuses holes', () => {
+    expect(fill('{Alias} hit {kmh} km/h', { alias: 'the Teal Comet guy', kmh: 90 })).toBe('The Teal Comet guy hit 90 km/h');
+    expect(canFill('{alias} on {street}', { alias: 'x' })).toBe(false);
+    expect(() => fill('{street}', {})).toThrow();
+  });
+
+  it('formats ordinals', () => {
+    expect([2, 3, 11, 21, 22, 113].map(ordinal)).toEqual(['second', 'third', 'eleventh', '21st', '22nd', '113th']);
+  });
+
+  it('never repeats a template until the pool is used up', () => {
+    const picker = new Picker();
+    const rng = new Rng(3);
+    const pool = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const seen = Array.from({ length: 6 }, () => picker.pick('k', pool, rng, {}));
+    expect(new Set(seen).size).toBe(6);
+  });
+});
+
+describe('template content volume', () => {
+  it('has at least 250 distinct fragments across the five segment kinds', () => {
+    const all = new Set(
+      flat(DJ_REACT, DJ_GENERIC, DJ_CALLBACK, DJ_TAG, DJ_ALSO, CALLER_SAYS, HOST_TO_CALLER, NEWS_HEADLINE, NEWS_FOLLOWUP, AD_ANY, AD_BY_CLASS, TRAFFIC_ANY, TRAFFIC_HAZARD),
+    );
+    expect(all.size).toBeGreaterThanOrEqual(250);
+  });
+
+  it('has 15+ gig templates covering all six gig types', () => {
+    expect(GIG_TEMPLATES.length).toBeGreaterThanOrEqual(15);
+    for (const t of GIG_TYPES) expect(GIG_TEMPLATES.some((g) => g.type === t)).toBe(true);
+  });
+
+  it('never uses em or en dashes anywhere in the content', () => {
+    const text = JSON.stringify([DJ_REACT, CALLER_SAYS, NEWS_HEADLINE, AD_ANY, TRAFFIC_ANY, GIG_TEMPLATES]);
+    expect(text).not.toMatch(/[–—]/);
+  });
+});
+
+describe('TemplateProvider radio', () => {
+  it('answers 1000 varied requests with valid segments, 200+ unique lines and no unfilled slots', async () => {
+    const provider = new TemplateProvider();
+    const lines = new Set<string>();
+    for (let i = 0; i < 1000; i++) {
+      const kind = SEGMENT_KINDS[i % SEGMENT_KINDS.length]!;
+      const quiet = i % 11 === 0;
+      const beats = quiet ? [] : [sampleBeat(i), sampleBeat(i + 5)];
+      const req = radioReq({
+        kind,
+        seed: 1000 + i * 7919,
+        facts: facts({
+          beats: beats.map((b) => b.text),
+          beatData: i % 13 === 0 ? undefined : beats.map((b) => b.data),
+          callbacks: i % 3 === 0 ? ['the Teal Comet guy smashed 3 hydrants on Gullwing Ave'] : [],
+          heat: i % 6,
+        }),
+      });
+      const checked = validateRadio(await provider.radio(req), req, 'template');
+      expect(checked.ok, checked.ok ? '' : checked.reason).toBe(true);
+      if (!checked.ok) return;
+      for (const l of checked.value.lines) {
+        expect(l.text).not.toMatch(/[{}]|undefined|NaN|null/);
+        lines.add(l.text);
+      }
+    }
+    expect(lines.size).toBeGreaterThanOrEqual(200);
+  });
+
+  it('mentions the real facts (street, count, speed) in its lines', async () => {
+    const provider = new TemplateProvider();
+    const beat = { kind: 'props' as const, street: 'Kelp Court', thing: 'hydrant', count: 4, nth: 3 };
+    const seen = new Set<string>();
+    for (let seed = 1; seed < 40; seed++) {
+      const req = radioReq({ seed, facts: facts({ beats: ['the Teal Comet guy smashed 4 hydrants on Kelp Court'], beatData: [beat] }) });
+      const seg = (await provider.radio(req)) as { lines: { text: string }[] };
+      seg.lines.forEach((l) => seen.add(l.text));
+    }
+    const joined = [...seen].join(' ');
+    expect(joined).toContain('Kelp Court');
+    expect(joined).toMatch(/4 hydrants/);
+    expect(joined).toMatch(/third hydrant/);
+  });
+
+  it('works with no beats at all (idle chatter) for every kind', async () => {
+    const provider = new TemplateProvider();
+    for (const kind of SEGMENT_KINDS) {
+      const req = radioReq({ kind, facts: facts({ street: '', district: '' }) });
+      expect(validateRadio(await provider.radio(req), req, 'template').ok).toBe(true);
+    }
+  });
+
+  it('uses distinct speakers: host, caller, newsreader and ad voice', async () => {
+    const provider = new TemplateProvider();
+    const byKind = async (kind: (typeof SEGMENT_KINDS)[number]) =>
+      ((await provider.radio(radioReq({ kind }))) as { lines: { speaker: string; voice: string }[] }).lines;
+    expect((await byKind('dj'))[0]).toMatchObject({ speaker: 'Dusty Velour', voice: 'host' });
+    expect((await byKind('news'))[0]).toMatchObject({ speaker: 'Priya Monday', voice: 'news' });
+    expect((await byKind('ad'))[0]!.voice).toBe('ad');
+    expect((await byKind('caller'))[0]!.voice).toBe('caller');
+  });
+});
+
+describe('TemplateProvider gigs', () => {
+  it('produces valid gigs of every type that only reference landmarks from the world', async () => {
+    const provider = new TemplateProvider();
+    const seenTypes = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      const req = gigReq({ seed: 50 + i, type: i % 4 === 0 ? undefined : GIG_TYPES[i % GIG_TYPES.length], world: gigWorld({ gigsDone: i % 15 }) });
+      const checked = validateGig(await provider.gig(req), req, 'template', `u${i}`);
+      expect(checked.ok, checked.ok ? '' : checked.reason).toBe(true);
+      if (checked.ok) {
+        seenTypes.add(checked.value.type);
+        for (const s of checked.value.steps) expect(req.world.landmarks.some((l) => l.id === s.at)).toBe(true);
+      }
+    }
+    expect(seenTypes.size).toBe(6);
+  });
+
+  it('still works in a world with a single landmark, and scales difficulty with gigs done', async () => {
+    const provider = new TemplateProvider();
+    const tiny = gigWorld({ landmarks: [gigWorld().landmarks[0]!] });
+    const req = gigReq({ world: tiny, type: 'smash', seed: 9 });
+    expect(validateGig(await provider.gig(req), req, 'template', 'x').ok).toBe(true);
+
+    const easy = (await provider.gig(gigReq({ type: 'smash', seed: 11, world: gigWorld({ gigsDone: 0 }) }))) as { rules: { smashTarget: { count: number } }; payout: number };
+    const hard = (await provider.gig(gigReq({ type: 'smash', seed: 11, world: gigWorld({ gigsDone: 12 }) }))) as typeof easy;
+    expect(hard.rules.smashTarget.count).toBeGreaterThan(easy.rules.smashTarget.count);
+    expect(hard.payout).toBeGreaterThan(easy.payout);
+  });
+
+  it('uses the giver from the world info', async () => {
+    const provider = new TemplateProvider();
+    const spec = (await provider.gig(gigReq({ world: gigWorld({ givers: [{ name: 'Pip Ostrander', style: 'x' }] }) }))) as { giver: string };
+    expect(spec.giver).toBe('Pip Ostrander');
+  });
+});
+
+describe('TemplateProvider NPC', () => {
+  it('replies validly for every character and quick reply, with 3 quick replies each', async () => {
+    const provider = new TemplateProvider();
+    for (const c of NPC_CHARACTERS) {
+      expect(c.quickReplies).toHaveLength(3);
+      for (const says of [...c.quickReplies, 'hello there', 'you are stupid', 'thanks a lot']) {
+        const req = npcReq({ npcId: c.id, persona: c.persona, playerSays: says });
+        const checked = validateNpc(await provider.npc(req), 'template');
+        expect(checked.ok, checked.ok ? '' : checked.reason).toBe(true);
+      }
+    }
+  });
+
+  it('maps intents to actions: work -> offer_gig, rumors -> tip_off, favour from the cop -> lower_heat', async () => {
+    const provider = new TemplateProvider();
+    const reply = async (npcId: string, says: string, heat = 2) => {
+      const c = NPC_CHARACTERS.find((n) => n.id === npcId)!;
+      return (await provider.npc(npcReq({ npcId, persona: c.persona, playerSays: says, context: { heat, cash: 0, gigsDone: 0, district: 'x', recentBeats: [] } }))) as { action: string };
+    };
+    expect((await reply('saffron', 'Got any work for me?')).action).toBe('offer_gig');
+    expect((await reply('pip', 'Heard any rumors?')).action).toBe('tip_off');
+    expect((await reply('barnaby', 'Could you look the other way?')).action).toBe('lower_heat');
+    expect((await reply('barnaby', 'Could you look the other way?', 0)).action).toBe('none');
+    expect((await reply('jinx', 'Can you sweeten the rate?')).action).toBe('refuse');
+  });
+
+  it('honours memory: the hydrant guy is recognised, the busted player gets the busted hook', async () => {
+    const provider = new TemplateProvider();
+    const saffron = NPC_CHARACTERS[0]!;
+    const texts: string[] = [];
+    for (let seed = 1; seed <= 30; seed++) {
+      const req = npcReq({ persona: saffron.persona, seed, memory: [{ t: 1, text: 'you smashed 3 hydrants on Gullwing Ave' }] });
+      texts.push(((await provider.npc(req)) as { text: string }).text);
+    }
+    expect(texts.some((t) => /hydrant/i.test(t))).toBe(true);
+    expect(texts.every((t) => !/[{}]/.test(t))).toBe(true);
+
+    const barnaby = NPC_CHARACTERS[2]!;
+    const bust: string[] = [];
+    for (let seed = 1; seed <= 30; seed++) {
+      const req = npcReq({ npcId: 'barnaby', persona: barnaby.persona, seed, memory: [{ t: 2, text: 'you got busted on Noodle Street' }] });
+      bust.push(((await provider.npc(req)) as { text: string }).text);
+    }
+    expect(bust.some((t) => /busted/i.test(t))).toBe(true);
+  });
+
+  it('stays valid for an unknown NPC id', async () => {
+    const provider = new TemplateProvider();
+    expect(validateNpc(await provider.npc(npcReq({ npcId: 'nobody' })), 'template').ok).toBe(true);
+  });
+});

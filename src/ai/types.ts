@@ -12,12 +12,42 @@ export type TierId = 'remote' | 'browser' | 'template';
 export const SEGMENT_KINDS = ['dj', 'caller', 'news', 'ad', 'traffic'] as const;
 export type SegmentKind = (typeof SEGMENT_KINDS)[number];
 
+export const BEAT_KINDS = [
+  'busted', 'escaped', 'crash_cop', 'crash_car', 'crash_building', 'crash_wall', 'big_air', 'props',
+  'near_miss', 'speeding', 'car_stolen', 'landmark', 'district', 'gig_done', 'gig_failed', 'gig_started',
+  'heat_up', 'idle',
+] as const;
+export type BeatKind = (typeof BEAT_KINDS)[number];
+
+/** Structured twin of a beat string. Lets the template tier fill slots; the LLM tiers only read the text. */
+export interface BeatData {
+  kind: BeatKind;
+  street?: string;
+  district?: string;
+  /** Landmark name. */
+  place?: string;
+  count?: number;
+  kmh?: number;
+  /** Singular prop or target name, e.g. "hydrant", "fruit stand". */
+  thing?: string;
+  amount?: number;
+  seconds?: number;
+  heat?: number;
+  model?: string;
+  color?: string;
+  title?: string;
+  /** Running tally of this thing on this street tonight ("the third hydrant on Gullwing Ave"). */
+  nth?: number;
+}
+
 /** A compact, factual summary of what the player did. The model may only use these facts. */
 export interface RadioFacts {
   /** Most important recent beats, highest salience first, already phrased as short facts. */
   beats: string[];
   /** Older notable beats for callbacks ("earlier tonight..."). */
   callbacks: string[];
+  /** Optional structured data aligned by index with `beats` (used by the template tier). */
+  beatData?: BeatData[];
   heat: number;
   cash: number;
   district: string;
@@ -85,6 +115,8 @@ export interface GigWorldInfo {
   playerHeat: number;
   playerCash: number;
   gigsDone: number;
+  /** Number of road intersections, so "ix:N" targets can be range-checked. Absent means no ix targets. */
+  intersectionCount?: number;
 }
 
 export interface GigRequest {
