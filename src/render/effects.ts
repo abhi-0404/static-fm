@@ -6,6 +6,15 @@ import { lateralSlip, speedOf } from './kinematics';
 const MAX_PARTICLES = 420;
 const MAX_SKIDS = 800;
 const MAX_BLOBS = 420;
+/** Smoke pool size, and the live count above which no new puff is emitted. */
+const MAX_SMOKE = 96;
+const SMOKE_EMIT_CAP = 72;
+/** Cars farther than this from the camera do not smoke (it would be invisible anyway). */
+const SMOKE_EMIT_RANGE = 70;
+/** Puffs closer than SMOKE_NEAR to the camera are hidden, and fade in up to SMOKE_FULL, so smoke never fills the view. */
+const SMOKE_NEAR = 3;
+const SMOKE_FULL = 8;
+const SMOKE_GROW = 3.4;
 const SKID_SPACING = 0.7;
 const SKID_SLIP = 3.2;
 
@@ -16,7 +25,7 @@ export interface BurstOptions {
   up?: number;
   life: number;
   size: number;
-  /** Final size multiplier (smoke grows, sparks shrink). */
+  /** Final size multiplier (sparks and debris shrink). */
   endScale?: number;
   gravity?: number;
   colors: string[];
@@ -35,9 +44,23 @@ function blobTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(cv);
 }
 
+function smokeTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+}
+
 /**
  * Cheap visual effects, each a single draw call: soft blob shadows, tyre skid marks, a particle pool
- * (sparks, smoke, debris) and the pulsing beacon over the current gig target.
+ * (sparks, debris), a separate soft smoke pool (billboards that grow and fade) and the pulsing beacon over
+ * the current gig target.
  */
 export class Effects {
   readonly group = new THREE.Group();
@@ -45,6 +68,8 @@ export class Effects {
   private readonly blobs: THREE.InstancedMesh;
   private readonly skids: THREE.InstancedMesh;
   private readonly particles: THREE.InstancedMesh;
+  private readonly smoke: THREE.InstancedMesh;
+  private readonly smokeAlpha: THREE.InstancedBufferAttribute;
   private readonly beaconPillar: THREE.Mesh;
   private readonly beaconRing: THREE.Mesh;
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -68,6 +93,19 @@ export class Effects {
   private readonly pEnd = new Float32Array(MAX_PARTICLES);
   private readonly pGrav = new Float32Array(MAX_PARTICLES);
   private readonly pColor = new Float32Array(MAX_PARTICLES * 3);
+
+  // smoke pool (struct of arrays), a ring buffer; hidden or expired puffs cost nothing per frame
+  private sHead = 0;
+  private sAlive = 0;
+  private readonly sPos = new Float32Array(MAX_SMOKE * 3);
+  private readonly sVel = new Float32Array(MAX_SMOKE * 3);
+  private readonly sLife = new Float32Array(MAX_SMOKE);
+  private readonly sMax = new Float32Array(MAX_SMOKE);
+  private readonly sSize = new Float32Array(MAX_SMOKE);
+  private readonly sAlpha = new Float32Array(MAX_SMOKE);
+  private readonly sColor = new Float32Array(MAX_SMOKE * 3);
+  private readonly camPos = new THREE.Vector3(0, 1e6, 0);
+  private readonly camQuat = new THREE.Quaternion();
 
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -98,6 +136,27 @@ export class Effects {
     this.particles = new THREE.InstancedMesh(cube, partMat, MAX_PARTICLES);
     this.particles.count = 0;
 
+    const smokeGeo = new THREE.PlaneGeometry(1, 1);
+    this.smokeAlpha = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SMOKE), 1);
+    this.smokeAlpha.setUsage(THREE.DynamicDrawUsage);
+    smokeGeo.setAttribute('aAlpha', this.smokeAlpha);
+    const smokeTex = smokeTexture();
+    this.textures.push(smokeTex);
+    const smokeMat = new THREE.MeshBasicMaterial({ map: smokeTex, transparent: true, depthWrite: false });
+    // Per-instance opacity: the stock material has none, so one attribute is multiplied into the alpha.
+    smokeMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aAlpha;\nvarying float vSmokeAlpha;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSmokeAlpha = aAlpha;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vSmokeAlpha;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vSmokeAlpha;');
+    };
+    this.geometries.push(smokeGeo);
+    this.smoke = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE);
+    this.smoke.count = 0;
+    this.smoke.renderOrder = 4;
+
     const pillarGeo = new THREE.CylinderGeometry(2.6, 2.6, 90, 20, 1, true);
     pillarGeo.translate(0, 45, 0);
     const ringGeo = new THREE.RingGeometry(4.2, 5.4, 32);
@@ -105,15 +164,15 @@ export class Effects {
     this.geometries.push(pillarGeo, ringGeo);
     const beaconMat = new THREE.MeshBasicMaterial({ color: '#19f0ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     const ringMat = new THREE.MeshBasicMaterial({ color: '#ff2bd6', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    this.materials.push(blobMat, skidMat, partMat, beaconMat, ringMat);
+    this.materials.push(blobMat, skidMat, partMat, smokeMat, beaconMat, ringMat);
     this.beaconPillar = new THREE.Mesh(pillarGeo, beaconMat);
     this.beaconRing = new THREE.Mesh(ringGeo, ringMat);
     this.beaconPillar.visible = this.beaconRing.visible = false;
     this.beaconPillar.renderOrder = 6;
     this.beaconRing.renderOrder = 6;
 
-    for (const m of [this.blobs, this.skids, this.particles]) m.frustumCulled = false;
-    this.group.add(this.skids, this.blobs, this.particles, this.beaconPillar, this.beaconRing);
+    for (const m of [this.blobs, this.skids, this.particles, this.smoke]) m.frustumCulled = false;
+    this.group.add(this.skids, this.blobs, this.particles, this.smoke, this.beaconPillar, this.beaconRing);
     this.blobs.count = 0;
   }
 
@@ -153,21 +212,46 @@ export class Effects {
     if (v.damage > 0.55) {
       const t = (this.smokeTimer.get(v.id) ?? 0) - dt;
       if (t <= 0) {
-        const fx = Math.cos(pose.h);
-        const fz = Math.sin(pose.h);
-        this.burst(pose.x + fx * v.model.length * 0.35, 1.0, pose.z + fz * v.model.length * 0.35, {
-          count: 1,
-          speed: 0.6,
-          up: 1.8,
-          life: 1.1,
-          size: 0.5,
-          endScale: 2.6,
-          gravity: -0.5,
-          colors: v.damage > 0.85 ? ['#3a3a44', '#55555f'] : ['#8a8a96', '#a8a8b4'],
-        });
-        this.smokeTimer.set(v.id, 0.09 - v.damage * 0.04);
+        const dx = pose.x - this.camPos.x;
+        const dz = pose.z - this.camPos.z;
+        if (dx * dx + dz * dz < SMOKE_EMIT_RANGE * SMOKE_EMIT_RANGE && this.sAlive < SMOKE_EMIT_CAP) {
+          const fx = Math.cos(pose.h);
+          const fz = Math.sin(pose.h);
+          this.puff(pose.x + fx * v.model.length * 0.35, 1.0, pose.z + fz * v.model.length * 0.35, v.damage);
+        }
+        this.smokeTimer.set(v.id, 0.17 - v.damage * 0.06);
       } else this.smokeTimer.set(v.id, t);
     }
+  }
+
+  /** The camera the smoke fades near and faces. Call once per frame before trackVehicle and update. */
+  setCamera(cam: THREE.Camera): void {
+    this.camPos.copy(cam.position);
+    this.camQuat.copy(cam.quaternion);
+  }
+
+  /** One smoke puff: small, soft, grows and fades. Heavier damage is darker and denser. */
+  private puff(x: number, y: number, z: number, damage: number): void {
+    const k = this.sHead;
+    this.sHead = (this.sHead + 1) % MAX_SMOKE;
+    this.sAlive = Math.min(MAX_SMOKE, this.sAlive + 1);
+    const a = Math.random() * Math.PI * 2;
+    const drift = 0.25 + Math.random() * 0.35;
+    const i3 = k * 3;
+    this.sPos[i3] = x;
+    this.sPos[i3 + 1] = y;
+    this.sPos[i3 + 2] = z;
+    this.sVel[i3] = Math.cos(a) * drift;
+    this.sVel[i3 + 1] = 1.1 + Math.random() * 0.8;
+    this.sVel[i3 + 2] = Math.sin(a) * drift;
+    this.sLife[k] = this.sMax[k] = 1.2 + Math.random() * 0.6;
+    this.sSize[k] = 0.55 + Math.random() * 0.3;
+    const heavy = damage > 0.85;
+    this.sAlpha[k] = heavy ? 0.75 : 0.5;
+    this.c.set(heavy ? (Math.random() < 0.5 ? '#26262c' : '#33333b') : Math.random() < 0.5 ? '#7a7a86' : '#8e8e9a');
+    this.sColor[i3] = this.c.r;
+    this.sColor[i3 + 1] = this.c.g;
+    this.sColor[i3 + 2] = this.c.b;
   }
 
   private dropSkids(v: Vehicle, pose: Pose): void {
@@ -254,12 +338,55 @@ export class Effects {
     this.particles.instanceMatrix.needsUpdate = true;
     if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true;
 
+    this.updateSmoke(dt);
+
     if (this.beaconPillar.visible) {
       const pulse = 0.5 + 0.5 * Math.sin(now * 3);
       (this.beaconPillar.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.14 * pulse;
       this.beaconRing.scale.setScalar(1 + 0.25 * ((now * 0.8) % 1));
       (this.beaconRing.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - ((now * 0.8) % 1));
     }
+  }
+
+  private updateSmoke(dt: number): void {
+    let alive = 0;
+    let shown = 0;
+    for (let k = 0; k < MAX_SMOKE && this.sAlive > 0; k++) {
+      if (this.sLife[k]! <= 0) continue;
+      this.sLife[k]! -= dt;
+      if (this.sLife[k]! <= 0) continue;
+      alive++;
+      const i3 = k * 3;
+      const drag = Math.max(0, 1 - dt * 0.9);
+      this.sVel[i3]! *= drag;
+      this.sVel[i3 + 2]! *= drag;
+      this.sPos[i3]! += this.sVel[i3]! * dt;
+      this.sPos[i3 + 1]! += this.sVel[i3 + 1]! * dt;
+      this.sPos[i3 + 2]! += this.sVel[i3 + 2]! * dt;
+      const dx = this.sPos[i3]! - this.camPos.x;
+      const dy = this.sPos[i3 + 1]! - this.camPos.y;
+      const dz = this.sPos[i3 + 2]! - this.camPos.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d <= SMOKE_NEAR) continue; // too close: it would fill the view
+      const near = Math.min(1, (d - SMOKE_NEAR) / (SMOKE_FULL - SMOKE_NEAR));
+      const t = 1 - this.sLife[k]! / this.sMax[k]!;
+      const size = this.sSize[k]! * (1 + (SMOKE_GROW - 1) * t);
+      // quick fade-in, then linear fade to nothing over the rest of the life
+      const alpha = this.sAlpha[k]! * Math.min(1, t * 8) * (1 - t) * near;
+      this.p.set(this.sPos[i3]!, this.sPos[i3 + 1]!, this.sPos[i3 + 2]!);
+      this.s.set(size, size, 1);
+      this.m.compose(this.p, this.camQuat, this.s);
+      this.smoke.setMatrixAt(shown, this.m);
+      this.c.setRGB(this.sColor[i3]!, this.sColor[i3 + 1]!, this.sColor[i3 + 2]!);
+      this.smoke.setColorAt(shown, this.c);
+      this.smokeAlpha.setX(shown, alpha);
+      shown++;
+    }
+    this.sAlive = alive;
+    this.smoke.count = shown;
+    this.smoke.instanceMatrix.needsUpdate = true;
+    if (this.smoke.instanceColor) this.smoke.instanceColor.needsUpdate = true;
+    this.smokeAlpha.needsUpdate = true;
   }
 
   dispose(): void {
@@ -269,5 +396,6 @@ export class Effects {
     this.blobs.dispose();
     this.skids.dispose();
     this.particles.dispose();
+    this.smoke.dispose();
   }
 }

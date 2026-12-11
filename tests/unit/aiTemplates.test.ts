@@ -36,6 +36,88 @@ describe('grammar', () => {
   });
 });
 
+describe('anti-repeat', () => {
+  it('cycles a pool completely before any template returns, whatever the pool size', () => {
+    for (const size of [2, 3, 5, 8, 13, 31]) {
+      const pool = Array.from({ length: size }, (_, i) => `line ${i}`);
+      const picker = new Picker();
+      const rng = new Rng(size);
+      const picks = Array.from({ length: size * 4 }, () => picker.pick('k', pool, rng, {})!);
+      for (let i = 0; i + size <= picks.length; i++) expect(new Set(picks.slice(i, i + size)).size).toBe(size);
+    }
+  });
+
+  it('only repeats a template that cannot be avoided: slots limit the fillable set', () => {
+    const picker = new Picker();
+    const rng = new Rng(5);
+    const pool = ['plain a', 'plain b', 'needs {street} x', 'needs {street} y'];
+    // no street: only two fillable, so they alternate
+    const noStreet = Array.from({ length: 6 }, () => picker.pick('k', pool, rng, {})!);
+    for (let i = 1; i < noStreet.length; i++) expect(noStreet[i]).not.toBe(noStreet[i - 1]);
+    // the street slot opens up two never-used templates: they go first
+    const withStreet = Array.from({ length: 2 }, () => picker.pick('k', pool, rng, { street: 'Kelp Court' })!);
+    expect(withStreet.every((t) => t.startsWith('needs'))).toBe(true);
+    expect(new Set(withStreet).size).toBe(2);
+  });
+
+  it('does not reuse a line that aired in the last 20 lines, even through another pool', () => {
+    const picker = new Picker();
+    const rng = new Rng(9);
+    const shared = 'This is STATIC FM, eighty-eight point eight.';
+    picker.pick('pool:a', [shared], rng, {});
+    // pool:b offers the shared line and a different one; the shared one just aired, so the other must win every time
+    for (let i = 0; i < 5; i++) {
+      const p = new Picker();
+      p.pick('pool:a', [shared], new Rng(i), {});
+      expect(p.pick('pool:b', [shared, 'A different line.'], new Rng(i + 100), {})).toBe('A different line.');
+    }
+    // but if it is the only fillable choice it is still used (the template tier always answers)
+    expect(picker.pick('pool:c', [shared], rng, {})).toBe(shared);
+  });
+
+  it('avoids lines that aired from another tier (facts.recentLines)', () => {
+    for (let i = 0; i < 10; i++) {
+      const p = new Picker();
+      p.noteAired(['Aired elsewhere.']);
+      expect(p.pick('k', ['Aired elsewhere.', 'Fresh one.'], new Rng(i), {})).toBe('Fresh one.');
+    }
+  });
+
+  it('the radio never repeats a lead line within 5 segments while other variants exist', async () => {
+    const provider = new TemplateProvider();
+    const idleFacts = facts({ beats: [], beatData: undefined, callbacks: [] });
+    const reactFacts = facts({
+      beats: ['the Teal Comet guy slammed into a police car on Gullwing Ave at 80 km/h'],
+      beatData: [{ kind: 'crash_cop', street: 'Gullwing Ave', kmh: 80 }],
+    });
+    for (const [label, f] of [
+      ['idle', idleFacts],
+      ['crash_cop', reactFacts],
+    ] as const) {
+      const recent: string[] = [];
+      for (let i = 0; i < 80; i++) {
+        const seg = (await provider.radio(radioReq({ kind: 'dj', seed: 100 + i * 31, facts: f }))) as { lines: { text: string }[] };
+        const first = seg.lines[0]!.text;
+        // the lead line comes from a pool of 6 or more, so it cannot appear again within the last 5 segments
+        expect(recent.slice(-5), `${label} segment ${i}`).not.toContain(first);
+        recent.push(first);
+      }
+    }
+  });
+
+  it('the intro tease and opener do not repeat while variants remain', async () => {
+    const provider = new TemplateProvider();
+    const req = (seed: number) =>
+      radioReq({ kind: 'dj', seed, facts: facts({ timeOfDay: '7:30 PM', beats: ['x has just arrived'], beatData: [{ kind: 'intro' }] }) });
+    const teases: string[] = [];
+    for (let i = 0; i < DJ_INTRO_TEASE.length; i++) {
+      const seg = (await provider.radio(req(i + 1))) as { lines: { text: string }[] };
+      teases.push(seg.lines[1]!.text);
+    }
+    expect(new Set(teases).size).toBe(DJ_INTRO_TEASE.length);
+  });
+});
+
 describe('template content volume', () => {
   it('has at least 250 distinct fragments across the five segment kinds', () => {
     const all = new Set(

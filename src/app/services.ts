@@ -1,5 +1,6 @@
 import type { AIStats, RecapFacts } from '../ai/types';
 import { FameTracker } from '../game/fame';
+import { NightClock } from '../game/night';
 import type { SimApi } from '../sim/types';
 import type { AiredLineView, GigBoardView, NpcView, RadioView, SignOffView } from '../ui/contracts';
 import type { AiMode, VoiceMode } from '../ui/settings';
@@ -70,7 +71,11 @@ export async function createServices(sim: SimApi, params: Params, voice: VoiceMo
   };
   apply(ai);
 
-  const station = new RadioStation(sim, router, createVoiceEngine(voice, audioCtx ?? undefined));
+  // The radio's clock string follows the same night progress as the sky (same ?night and ?clock).
+  const night = new NightClock(params.night);
+  const station = new RadioStation(sim, router, createVoiceEngine(voice, audioCtx ?? undefined), {
+    clock: (t) => night.timeString(t, params.clock ?? 0),
+  });
   station.onLine((l) => lines.push(l));
 
   const gigs = new GigDirector(sim, router, { fameTier: () => fame.tier });

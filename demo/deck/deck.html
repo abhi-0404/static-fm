@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>STATIC FM - Ultimate AI Game Hackathon</title>
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  :root {
+    --bg: #0a0720;
+    --yellow: #ffd84a;
+    --cyan: #19e6ff;
+    --pink: #ff3fa4;
+    --green: #5dff7a;
+    --red: #ff4466;
+    --ink: #f4f0ff;
+    --dim: #a89fd0;
+    --display: "Segoe UI Black", "Arial Black", "Segoe UI", Impact, sans-serif;
+    --body: "Segoe UI", Arial, Helvetica, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { font-family: var(--body); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  .slide {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: radial-gradient(ellipse at 20% 0%, #2b1066 0%, rgba(43,16,102,0) 55%),
+                radial-gradient(ellipse at 100% 100%, #3a0f5c 0%, rgba(58,15,92,0) 50%),
+                linear-gradient(180deg, #0b0824 0%, #120a33 100%);
+    break-after: page; page-break-after: always; break-inside: avoid;
+  }
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+  .pad { position: absolute; left: 90px; top: 56px; right: 90px; }
+  .num { position: absolute; right: 56px; bottom: 30px; font: italic 900 26px var(--display); color: var(--dim); letter-spacing: 3px; }
+  .brand { position: absolute; left: 90px; bottom: 30px; font: italic 900 26px var(--display); color: var(--cyan); letter-spacing: 3px; }
+  .brand b { color: var(--pink); }
+
+  .kicker { font: 700 28px var(--body); letter-spacing: 8px; text-transform: uppercase; color: var(--cyan); }
+  h1, h2 {
+    font: italic 900 104px/1 var(--display); color: var(--yellow);
+    text-shadow: 5px 5px 0 var(--pink), 0 0 36px rgba(255,216,74,0.35);
+    letter-spacing: -1px; text-transform: uppercase;
+  }
+  h2 { font-size: 76px; margin-top: 8px; }
+  .crop { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 4px solid var(--cyan); border-radius: 6px; background: #000;
+    box-shadow: 0 0 46px rgba(25,230,255,0.35), 12px 12px 0 rgba(255,63,164,0.85); }
+  .crop.pinkb { border-color: var(--pink); box-shadow: 0 0 46px rgba(255,63,164,0.35), 12px 12px 0 rgba(25,230,255,0.85); }
+  .crop img { position: absolute; max-width: none; display: block; }
+  .t-yellow { color: var(--yellow); } .t-cyan { color: var(--cyan); } .t-pink { color: var(--pink); } .t-green { color: var(--green); }
+
+  .shot {
+    display: block; width: 100%; border: 4px solid var(--cyan); border-radius: 6px;
+    box-shadow: 0 0 46px rgba(25,230,255,0.35), 12px 12px 0 rgba(255,63,164,0.85);
+    background: #000;
+  }
+  .shot.pinkb { border-color: var(--pink); box-shadow: 0 0 46px rgba(255,63,164,0.35), 12px 12px 0 rgba(25,230,255,0.85); }
+  .cap { font: 700 30px/1.25 var(--body); color: var(--ink); margin-top: 24px; }
+  .cap small { display: block; font: 500 26px/1.3 var(--body); color: var(--dim); margin-top: 6px; }
+  .cap .lbl { font: italic 900 38px var(--display); color: var(--yellow); display: block; margin-bottom: 4px; text-transform: uppercase; }
+
+  .panel {
+    border: 3px solid var(--cyan); background: rgba(14,9,44,0.88); border-radius: 8px;
+    box-shadow: 0 0 34px rgba(25,230,255,0.22);
+  }
+  .panel.pink { border-color: var(--pink); box-shadow: 0 0 34px rgba(255,63,164,0.25); }
+  .panel.yellow { border-color: var(--yellow); box-shadow: 0 0 34px rgba(255,216,74,0.2); }
+  .panel.dimmed { border-color: #5d5290; box-shadow: none; background: rgba(14,9,44,0.6); }
+
+  .chip {
+    display: inline-block; font: italic 900 34px var(--display); text-transform: uppercase;
+    padding: 12px 24px; border: 3px solid var(--cyan); color: var(--cyan); background: rgba(14,9,44,0.9); border-radius: 6px;
+  }
+  .arrow { font: 900 44px var(--display); color: var(--pink); }
+
+  /* slide 1 */
+  .s1 { background: #05031a; }
+  .s1 .bg { position: absolute; inset: 0; background: url("../screenshots/03-night-drive-neon.png") center/cover; }
+  .s1 .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,3,26,0.96) 0%, rgba(6,3,26,0.88) 45%, rgba(6,3,26,0.3) 80%, rgba(6,3,26,0.1) 100%); }
+  .s1 .title { position: absolute; left: 110px; top: 150px; }
+  .s1 .logo { font: italic 900 250px/0.9 var(--display); color: #fff; text-transform: uppercase; letter-spacing: -4px;
+    text-shadow: 8px 8px 0 var(--pink), 0 0 60px rgba(255,63,164,0.55); }
+  .s1 .logo span { color: var(--cyan); text-shadow: 8px 8px 0 #0a5a78, 0 0 60px rgba(25,230,255,0.6); }
+  .s1 .freq { font: italic 900 44px var(--display); letter-spacing: 10px; color: var(--yellow); margin: 34px 0 0 8px; }
+  .s1 .tag { font: italic 900 78px/1.05 var(--display); color: var(--yellow); margin: 44px 0 0 8px; text-shadow: 4px 4px 0 var(--pink); text-transform: uppercase; }
+  .s1 .team { position: absolute; left: 118px; bottom: 70px; font: 600 38px/1.5 var(--body); color: var(--ink); }
+  .s1 .team b { color: var(--cyan); font-weight: 700; }
+
+  /* slide 2 */
+  .s2 .left { position: absolute; left: 90px; top: 56px; width: 770px; }
+  .s2 .usual { font: italic 900 60px/1.1 var(--display); color: #7a72ad; text-transform: uppercase; margin-top: 56px; }
+  .s2 .usual s { text-decoration-color: var(--pink); text-decoration-thickness: 7px; }
+  .s2 .here { font: italic 900 88px/1.02 var(--display); color: var(--yellow); text-transform: uppercase; margin-top: 40px; text-shadow: 5px 5px 0 var(--pink); }
+  .s2 .flow { margin-top: 50px; font: 600 38px/1.45 var(--body); }
+  .s2 .flow .arrow { font-size: 36px; }
+  .s2 .right { position: absolute; left: 920px; top: 250px; width: 910px; }
+
+  /* slide 3 */
+  .s3 .loop { position: absolute; left: 90px; top: 235px; width: 460px; }
+  .s3 .step { display: flex; align-items: flex-start; margin-bottom: 30px; }
+  .s3 .step i { font: italic 900 44px/1 var(--display); color: var(--pink); width: 62px; flex: none; }
+  .s3 .step div { font: italic 900 50px/1 var(--display); text-transform: uppercase; color: var(--ink); }
+  .s3 .step small { display: block; font: 500 26px/1.2 var(--body); color: var(--dim); text-transform: none; font-style: normal; margin-top: 6px; }
+  .s3 .grid { position: absolute; left: 610px; top: 205px; width: 1220px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px 48px; }
+  .s3 .grid .cap { font-size: 28px; margin-top: 14px; }
+
+  /* slide 4 */
+  .s4 .chain { position: absolute; left: 90px; top: 212px; right: 90px; display: flex; align-items: stretch; gap: 12px; }
+  .s4 .node { flex: 1; padding: 14px 18px 16px; }
+  .s4 .node b { display: block; font: italic 900 38px var(--display); text-transform: uppercase; color: var(--yellow); }
+  .s4 .node span { display: block; font: 500 26px/1.25 var(--body); color: var(--ink); margin-top: 6px; }
+  .s4 .chain .arrow { align-self: center; font-size: 40px; }
+  .s4 .pair { position: absolute; left: 90px; right: 90px; top: 410px; display: grid; grid-template-columns: 1fr 1fr; gap: 60px; }
+  .s4 .pair .cap { font-size: 28px; margin-top: 18px; }
+
+  /* slide 5 */
+  .s5 .pair { position: absolute; left: 90px; right: 90px; top: 210px; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+  .s5 ul { list-style: none; margin-top: 8px; }
+  .s5 li { font: 500 29px/1.3 var(--body); margin-bottom: 10px; padding-left: 34px; position: relative; color: var(--ink); }
+  .s5 li::before { content: ""; position: absolute; left: 0; top: 11px; width: 16px; height: 16px; background: var(--pink); transform: skewX(-20deg); }
+  .s5 li b { color: var(--yellow); }
+  .s5 .lbl { font: italic 900 44px var(--display); color: var(--yellow); text-transform: uppercase; margin: 26px 0 10px; display: block; }
+
+  /* slide 6 */
+  .s6 .tiers { position: absolute; left: 90px; right: 90px; top: 205px; display: flex; align-items: center; gap: 14px; }
+  .s6 .tiers .chip { font-size: 30px; padding: 8px 20px; }
+  .s6 .tiers .chip.last { color: var(--yellow); border-color: var(--yellow); }
+  .s6 .tiers .arrow { font-size: 36px; }
+  .s6 .trio { position: absolute; left: 90px; right: 90px; top: 305px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 50px; }
+  .s6 .cap { font-size: 29px; margin-top: 22px; }
+  .s6 .cap .lbl { font-size: 44px; }
+
+  /* slide 7 */
+  .s7 .cards { position: absolute; left: 90px; right: 90px; top: 210px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px; }
+  .s7 .card { padding: 22px 30px 24px; height: 520px; position: relative; }
+  .s7 .card .tier { font: italic 900 100px/1 var(--display); color: var(--cyan); }
+  .s7 .card h3 { font: italic 900 46px/1.05 var(--display); text-transform: uppercase; color: var(--yellow); margin: 2px 0 14px; }
+  .s7 .card p { font: 500 28px/1.32 var(--body); color: var(--ink); margin-bottom: 8px; }
+  .s7 .status { position: absolute; left: 30px; right: 30px; bottom: 22px; font: italic 900 28px/1.1 var(--display); text-transform: uppercase; padding: 12px 16px; border: 3px solid; border-radius: 6px; text-align: center; }
+  .s7 .st-green { color: var(--green); border-color: var(--green); }
+  .s7 .st-yellow { color: var(--yellow); border-color: var(--yellow); }
+  .s7 .st-dim { color: var(--dim); border-color: #5d5290; }
+  .s7 .valid { position: absolute; left: 90px; right: 90px; top: 765px; padding: 20px 32px; display: flex; align-items: center; gap: 26px; }
+  .s7 .valid .v { font: 600 31px/1.3 var(--body); }
+  .s7 .banner { position: absolute; left: 90px; right: 90px; top: 935px; text-align: center; font: italic 900 50px var(--display); text-transform: uppercase; color: var(--green); text-shadow: 0 0 24px rgba(93,255,122,0.35); }
+
+  /* slide 8 */
+  .s8 .cols { position: absolute; left: 90px; right: 90px; top: 208px; display: grid; grid-template-columns: 1fr 1fr; gap: 50px; }
+  .s8 .col { padding: 20px 34px; height: 790px; }
+  .s8 .col h3 { font: italic 900 50px var(--display); text-transform: uppercase; color: var(--yellow); margin-bottom: 14px; }
+  .s8 .row { padding: 11px 0; border-top: 2px solid rgba(168,159,208,0.3); }
+  .s8 .row.first { border-top: 0; }
+  .s8 .row b { font: italic 900 35px var(--display); color: var(--cyan); display: block; }
+  .s8 .row span { font: 500 27px/1.3 var(--body); color: var(--ink); display: block; margin-top: 4px; }
+  .s8 .row em { font-style: normal; color: var(--pink); font-weight: 700; }
+
+  /* slide 9 */
+  .s9 .dia { position: absolute; left: 60px; top: 218px; width: 1800px; height: 600px; }
+  .s9 .box { position: absolute; padding: 12px 16px; }
+  .s9 .box b { display: block; font: italic 900 28px/1.05 var(--display); text-transform: uppercase; color: var(--yellow); }
+  .s9 .box span { display: block; font: 500 23px/1.25 var(--body); color: var(--ink); margin-top: 6px; }
+  .s9 svg { position: absolute; left: 0; top: 0; width: 1800px; height: 600px; overflow: visible; }
+  .s9 .svglbl { font: 700 24px var(--body); fill: #ff3fa4; }
+  .s9 .facts { position: absolute; left: 90px; right: 90px; top: 828px; display: flex; gap: 22px; }
+  .s9 .fact { flex: 1; padding: 14px 20px; text-align: center; }
+  .s9 .fact b { font: italic 900 44px var(--display); color: var(--green); display: block; }
+  .s9 .fact span { font: 500 25px/1.25 var(--body); color: var(--ink); display: block; margin-top: 4px; }
+
+  /* slide 10 */
+  .s10 .tiles { position: absolute; left: 90px; right: 90px; top: 215px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+  .s10 .tile { padding: 22px 24px 22px; height: 410px; }
+  .s10 .big { font: italic 900 170px/1 var(--display); color: var(--yellow); text-shadow: 6px 6px 0 var(--pink); }
+  .s10 .big.sm { font-size: 120px; padding-top: 26px; padding-bottom: 12px; }
+  .s10 .tile h4 { font: italic 900 38px/1.05 var(--display); text-transform: uppercase; color: var(--cyan); margin: 12px 0 10px; }
+  .s10 .tile p { font: 500 26px/1.3 var(--body); color: var(--ink); }
+  .s10 .bottom { position: absolute; left: 90px; right: 90px; top: 670px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; }
+  .s10 table { width: 100%; border-collapse: collapse; font: 600 30px var(--body); }
+  .s10 th { text-align: left; font: italic 900 26px var(--display); color: var(--cyan); text-transform: uppercase; padding: 8px 14px; border-bottom: 3px solid var(--cyan); }
+  .s10 td { padding: 9px 14px; border-bottom: 1px solid rgba(168,159,208,0.3); }
+  .s10 td.n { color: var(--green); font-weight: 800; }
+  .s10 .note { font: 500 29px/1.4 var(--body); color: var(--ink); padding: 22px 30px; }
+  .s10 .note b { color: var(--yellow); }
+
+  /* slide 11 */
+  .s11 .grid { position: absolute; left: 90px; top: 215px; width: 1000px; }
+  .s11 .item { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 26px; }
+  .s11 .item i { font: italic 900 54px/1 var(--display); color: var(--green); width: 54px; flex: none; }
+  .s11 .item div { font: 500 29px/1.3 var(--body); }
+  .s11 .item b { font: italic 900 40px var(--display); color: var(--yellow); display: block; text-transform: uppercase; margin-bottom: 2px; }
+  .s11 .shots { position: absolute; left: 1210px; top: 225px; width: 620px; }
+  .s11 .shots .shot + .shot { margin-top: 44px; }
+  .s11 .decl { position: absolute; left: 90px; top: 800px; width: 1000px; padding: 18px 26px; font: 500 27px/1.35 var(--body); }
+  .s11 .decl b { color: var(--cyan); }
+
+  /* slide 12 */
+  .s12 .bg { position: absolute; inset: 0; background: url("../screenshots/10-garage-on-minimap.png") center/cover; }
+  .s12 .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,3,26,0.95) 0%, rgba(6,3,26,0.9) 100%); }
+  .s12 .rows { position: absolute; left: 150px; right: 150px; top: 300px; }
+  .s12 .r { display: flex; align-items: baseline; gap: 40px; margin-bottom: 40px; padding: 26px 40px; }
+  .s12 .r b { font: italic 900 78px var(--display); text-transform: uppercase; width: 290px; flex: none; }
+  .s12 .r span { font: 700 58px var(--body); color: var(--ink); }
+  .s12 .r span.ph { color: var(--dim); font-style: italic; }
+  .s12 .foot { position: absolute; left: 150px; right: 150px; bottom: 110px; font: italic 900 44px var(--display); color: var(--yellow); text-transform: uppercase; text-align: center; text-shadow: 4px 4px 0 var(--pink); }
+</style>
+</head>
+<body>
+
+<!-- 1 TITLE -->
+<section class="slide s1">
+  <div class="bg"></div><div class="shade"></div>
+  <div class="title">
+    <div class="logo">STATIC <span>FM</span></div>
+    <div class="freq">88.8 LIVE FROM THE COAST</div>
+    <div class="tag">The radio is<br>talking about you</div>
+  </div>
+  <div class="team"><b>Abhishek Kumar</b> (solo)<br>Ultimate AI Game Hackathon</div>
+  </section>
+
+<!-- 2 HOOK -->
+<section class="slide s2">
+  <div class="left">
+    <div class="kicker">The hook</div>
+    <h2>Not a chatbot</h2>
+    <div class="usual"><s>AI in games is usually a chat window bolted on.</s></div>
+    <div class="here">Here, AI is the game's voice.</div>
+    <div class="flow">
+      <span class="t-cyan">You</span> launch a car into the air
+      <span class="arrow">&rarr;</span><br>
+      <span class="t-pink">The radio</span> talks about it, by name.
+    </div>
+  </div>
+  <div class="right">
+    <img class="shot" src="../screenshots/04-radio-line-about-you.png" alt="Radio line about a big-air jump">
+    <div class="cap">"The Red Comet guy launched a car like a champagne cork."
+      <small>Written from a real event in the simulation. Template tier shown.</small></div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">02 / 12</div>
+</section>
+
+<!-- 3 GAMEPLAY LOOP -->
+<section class="slide s3">
+  <div class="pad">
+    <div class="kicker">Gameplay</div>
+    <h2>One more night</h2>
+  </div>
+  <div class="loop">
+    <div class="step"><i>1</i><div>Drive<small>a neon city at night</small></div></div>
+    <div class="step"><i>2</i><div>Take gigs<small>pickup, race, getaway, smash</small></div></div>
+    <div class="step"><i>3</i><div>Cause chaos<small>air, crashes, smashed props</small></div></div>
+    <div class="step"><i>4</i><div>Lose the cops<small>real pathfinding police</small></div></div>
+    <div class="step"><i>5</i><div>Talk to people<small>four characters who remember</small></div></div>
+  </div>
+  <div class="grid">
+    <div><img class="shot" src="../screenshots/03-night-drive-neon.png" alt=""><div class="cap">Drive Port Halcyon at night</div></div>
+    <div><img class="shot pinkb" src="../screenshots/05-chase-wanted-stars.png" alt=""><div class="cap">Wanted: the chase is on</div></div>
+    <div><img class="shot" src="../screenshots/08-gig-active-minimap-route.png" alt=""><div class="cap">Gig running, route on the minimap</div></div>
+    <div><div class="crop pinkb"><img src="../screenshots/09-npc-conversation.png" alt="" style="width:150%;left:-25%;top:-25%"></div><div class="cap">Jinx remembers what you said</div></div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">03 / 12</div>
+</section>
+
+<!-- 4 REACTIVE RADIO -->
+<section class="slide s4">
+  <div class="pad">
+    <div class="kicker">The reactive radio</div>
+    <h2>Facts in, broadcast out</h2>
+  </div>
+  <div class="chain">
+    <div class="panel node"><b>Events</b><span>crash, air, chase, bust, gig</span></div>
+    <div class="arrow">&rarr;</div>
+    <div class="panel node"><b>Beats</b><span>bursts folded, callbacks kept</span></div>
+    <div class="arrow">&rarr;</div>
+    <div class="panel node pink"><b>Salience</b><span>big moments cut in within ~1 s</span></div>
+    <div class="arrow">&rarr;</div>
+    <div class="panel node"><b>Segment</b><span>model writes from facts only</span></div>
+    <div class="arrow">&rarr;</div>
+    <div class="panel node yellow"><b>Voice</b><span>Kokoro-82M in a Web Worker</span></div>
+  </div>
+  <div class="pair">
+    <div><img class="shot" src="../screenshots/04-radio-line-about-you.png" alt="">
+      <div class="cap">Host Dusty Velour reacts to a real jump<small>Host, callers, news desk, ads and traffic</small></div></div>
+    <div><img class="shot pinkb" src="../screenshots/12-fame-tier-up.png" alt="">
+      <div class="cap">"The Red Comet guy has $240 more dollars"<small>The line names the player and the real payout</small></div></div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">04 / 12</div>
+</section>
+
+<!-- 5 CHARACTERS + GIGS -->
+<section class="slide s5">
+  <div class="pad">
+    <div class="kicker">Characters and gigs</div>
+    <h2>Words that change the game</h2>
+  </div>
+  <div class="pair">
+    <div>
+      <div class="crop"><img src="../screenshots/09-npc-conversation.png" alt="" style="width:190%;left:-45%;top:-45%"></div>
+      <span class="lbl">Characters with memory</span>
+      <ul>
+        <li>Four originals: fixer, rival racer, cop, radio intern</li>
+        <li>They remember <b>your busts, gigs and words</b></li>
+        <li>Replies trigger real verbs: <b>offer a gig, discount, tip-off, lower heat</b></li>
+      </ul>
+    </div>
+    <div>
+      <div class="crop pinkb"><img src="../screenshots/07-contract-board.png" alt="" style="width:155%;left:-27.5%;top:-27.5%"></div>
+      <span class="lbl">Generated gigs, checked</span>
+      <ul>
+        <li>Typed schema: steps, targets, time limits, twists</li>
+        <li><b>Validated against the real city</b> before they are offered</li>
+        <li>Higher fame tier means harder, better paid gigs</li>
+      </ul>
+    </div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">05 / 12</div>
+</section>
+
+<!-- 6 PROGRESSION -->
+<section class="slide s6">
+  <div class="pad">
+    <div class="kicker">Progression</div>
+    <h2>The station makes you famous</h2>
+  </div>
+  <div class="tiers">
+    <span class="chip">Who?</span><span class="arrow">&rarr;</span>
+    <span class="chip">Local Rumour</span><span class="arrow">&rarr;</span>
+    <span class="chip">Caller Favourite</span><span class="arrow">&rarr;</span>
+    <span class="chip">Front Page</span><span class="arrow">&rarr;</span>
+    <span class="chip last">Port Halcyon Legend</span>
+  </div>
+  <div class="trio">
+    <div><img class="shot" src="../screenshots/12-fame-tier-up.png" alt="">
+      <div class="cap"><span class="lbl">Fame</span>Every segment about you earns fame. Tier-ups unlock harder gigs.</div></div>
+    <div><img class="shot pinkb" src="../screenshots/11-respray-fresh-paint.png" alt="">
+      <div class="cap"><span class="lbl">Respray garage</span>Roll in slowly, wanted, with cash and no cop near: new paint, heat gone.</div></div>
+    <div><img class="shot" src="../screenshots/13-night-recap-card.png" alt="">
+      <div class="cap"><span class="lbl">Night recap</span>Your stats, the best lines that really aired, and the DJ's sign-off.</div></div>
+  </div>
+  <div class="panel pink" style="position:absolute;left:90px;right:90px;top:860px;padding:20px 30px;font:600 34px/1.3 var(--body)">Fame, payouts and the respray are <b class="t-yellow">plain deterministic code</b>. The AI writes the words about them, never the numbers.</div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">06 / 12</div>
+</section>
+
+<!-- 7 THREE TIERS -->
+<section class="slide s7">
+  <div class="pad">
+    <div class="kicker">Three AI tiers, one validator</div>
+    <h2>It never breaks</h2>
+  </div>
+  <div class="cards">
+    <div class="panel card">
+      <div class="tier">A</div>
+      <h3>Remote model</h3>
+      <p>Our own Cloudflare Worker in front of Workers AI.</p>
+      <p>Daily cap, per-session limits, cache and a model fallback list.</p>
+      <div class="status st-yellow">Built, tested on a mock. Not deployed yet</div>
+    </div>
+    <div class="panel card dimmed">
+      <div class="tier" style="color:#6e66a0">B</div>
+      <h3 style="color:#8d84bd">Browser model</h3>
+      <p style="color:#a89fd0">A small in-browser LLM on the player's GPU, opt-in.</p>
+      <p style="color:#a89fd0">Reserved in the router. The provider is a stub.</p>
+      <div class="status st-dim">Planned, not built</div>
+    </div>
+    <div class="panel card pink">
+      <div class="tier" style="color:var(--pink)">C</div>
+      <h3>Templates</h3>
+      <p>Our grammar engine: 290+ radio fragments, 19 gig templates, persona lines.</p>
+      <p>Always on. Every screenshot in this deck is this tier.</p>
+      <div class="status st-green">Live, always</div>
+    </div>
+  </div>
+  <div class="panel valid">
+    <span class="chip" style="color:var(--yellow);border-color:var(--yellow)">Validate</span>
+    <div class="v">Every answer passes <b class="t-cyan">Zod schemas</b> and <b class="t-cyan">semantic checks</b> (does that landmark exist?). A bad answer falls to the next tier. The router never throws.</div>
+  </div>
+  <div class="banner">Fully playable offline. No key, no account.</div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">07 / 12</div>
+</section>
+
+<!-- 8 AI IN THE PIPELINE -->
+<section class="slide s8">
+  <div class="pad">
+    <div class="kicker">AI in the pipeline</div>
+    <h2>What made it, what runs it</h2>
+  </div>
+  <div class="cols">
+    <div class="panel col">
+      <h3>Building the game</h3>
+      <div class="row first"><b>Claude Code (Anthropic)</b><span>Coding agent: architecture, simulation, renderer, UI, tests, bots, docs. A lead agent plus parallel builder, tester and reviewer subagents.</span></div>
+      <div class="row"><b>Claude research subagent</b><span>Prior art, Workers AI limits, in-browser TTS and LLM options, licences.</span></div>
+      <div class="row"><b>Reviewer audit</b><span>An independent reviewer pass scored the build and listed the P0 and P1 bugs we then fixed (voice on the main thread, no TTS timeout, and more).</span></div>
+      <div class="row"><b>Assets</b><span>Procedural code only. City, cars and props are generated. Music and SFX are synthesised live. <em>No third-party art.</em></span></div>
+    </div>
+    <div class="panel col pink">
+      <h3>Inside the game</h3>
+      <div class="row first"><b>Workers AI via our Worker (Tier A)</b><span>Tries gemma-4-26b-a4b-it, granite-4.0-h-micro, llama-3.1-8b-instruct-fast in order. Writes radio, gigs, NPC replies. <em>Worker not deployed yet.</em></span></div>
+      <div class="row"><b>Kokoro-82M (Apache-2.0)</b><span>Radio, caller, news and ad voices, in the browser in a Web Worker. Browser speech is the fallback.</span></div>
+      <div class="row"><b>Our template engine (Tier C)</b><span>Always-on fallback. Also writes fame shout-outs and the closing monologue.</span></div>
+      <div class="row"><b>Rule: no model decides a number</b><span>Fame, payouts, heat and the respray are plain deterministic code. Models only write words.</span></div>
+    </div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">08 / 12</div>
+</section>
+
+<!-- 9 ARCHITECTURE -->
+<section class="slide s9">
+  <div class="pad">
+    <div class="kicker">Architecture</div>
+    <h2>Facts flow one way</h2>
+  </div>
+  <div class="dia">
+    <svg viewBox="0 0 1800 600" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ah" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="20" refY="11" orient="auto"><path d="M0,1 L22,11 L0,21 z" fill="#19e6ff"/></marker>
+        <marker id="ahp" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="20" refY="11" orient="auto"><path d="M0,1 L22,11 L0,21 z" fill="#ff3fa4"/></marker>
+        <marker id="ahs" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="2" refY="11" orient="auto-start-reverse"><path d="M0,1 L22,11 L0,21 z" fill="#19e6ff"/></marker>
+      </defs>
+      <g stroke="#19e6ff" stroke-width="5" fill="none">
+        <line x1="236" y1="58" x2="304" y2="58" marker-end="url(#ah)"/>
+        <line x1="304" y1="342" x2="236" y2="342" marker-end="url(#ah)"/>
+        <line x1="636" y1="50" x2="704" y2="50" marker-end="url(#ah)"/>
+        <line x1="875" y1="104" x2="875" y2="148" marker-end="url(#ah)"/>
+        <line x1="1044" y1="195" x2="1116" y2="195" marker-start="url(#ahs)" marker-end="url(#ah)"/>
+        <line x1="1044" y1="290" x2="1116" y2="290" marker-start="url(#ahs)" marker-end="url(#ah)"/>
+        <line x1="1044" y1="385" x2="1116" y2="385" marker-start="url(#ahs)" marker-end="url(#ah)"/>
+        <line x1="1456" y1="200" x2="1524" y2="200" marker-end="url(#ah)"/>
+      </g>
+      <path d="M875,434 L875,520 L470,520 L470,446" stroke="#ff3fa4" stroke-width="5" fill="none" stroke-dasharray="14 10" marker-end="url(#ahp)"/>
+      <text class="svglbl" x="500" y="562">validated SimApi calls only: addOffer, startGig, setHeat</text>
+    </svg>
+    <div class="panel box" style="left:0;top:0;width:230px;height:125px"><b>Input</b><span>keyboard, gamepad</span></div>
+    <div class="panel box" style="left:0;top:262px;width:230px;height:170px"><b>Renderer</b><span>three.js. Reads state, never mutates it</span></div>
+    <div class="panel pink box" style="left:310px;top:0;width:320px;height:440px"><b>Pure sim</b><span>Deterministic TypeScript at a fixed 60 Hz. Seeded RNG.</span><span>City, arcade physics, traffic, police, heat, gigs.</span><span class="t-green" style="font-weight:700">No DOM. No three.js. Bots play it in Node.</span></div>
+    <div class="panel yellow box" style="left:710px;top:0;width:330px;height:100px"><b>Typed events</b><span>the facts, nothing else</span></div>
+    <div class="panel box" style="left:710px;top:152px;width:330px;height:86px"><b>Radio director</b><span>salience and beats</span></div>
+    <div class="panel box" style="left:710px;top:247px;width:330px;height:86px"><b>NPC manager</b><span>personas and memory</span></div>
+    <div class="panel box" style="left:710px;top:342px;width:330px;height:86px"><b>Gig director</b><span>keeps the board stocked</span></div>
+    <div class="panel pink box" style="left:1120px;top:0;width:330px;height:440px">
+      <b>AI router</b><span>timeouts and cache</span>
+      <div style="margin-top:12px;border:2px solid var(--cyan);border-radius:5px;padding:5px 12px"><b style="font-size:26px;color:var(--cyan)">A remote</b><span style="font-size:21px;margin-top:0">Worker, not deployed yet</span></div>
+      <div style="margin-top:9px;border:2px solid #5d5290;border-radius:5px;padding:5px 12px"><b style="font-size:26px;color:#8d84bd">B browser</b><span style="font-size:21px;margin-top:0;color:#a89fd0">LLM, planned</span></div>
+      <div style="margin-top:9px;border:2px solid var(--green);border-radius:5px;padding:5px 12px"><b style="font-size:26px;color:var(--green)">C templates</b><span style="font-size:21px;margin-top:0">always on</span></div>
+      <div style="margin-top:9px;border:2px solid var(--yellow);border-radius:5px;padding:5px 12px"><b style="font-size:26px">Validate</b><span style="font-size:21px;margin-top:0">Zod + semantic checks</span></div>
+    </div>
+    <div class="panel box" style="left:1530px;top:0;width:270px;height:440px"><b>Out</b>
+      <span style="margin-top:14px"><b style="font-size:24px;color:var(--cyan)">Radio station</b>queue, ducking, skip</span>
+      <span style="margin-top:20px"><b style="font-size:24px;color:var(--cyan)">Kokoro voice</b>Web Worker, browser speech fallback</span>
+      <span style="margin-top:20px"><b style="font-size:24px;color:var(--cyan)">HUD</b>subtitles always shown</span>
+    </div>
+  </div>
+  <div class="facts">
+    <div class="panel fact"><b>Strict TS</b><span>strict mode, no unused code</span></div>
+    <div class="panel fact"><b>~17k lines</b><span>125 files in src and server</span></div>
+    <div class="panel fact"><b>One-way data</b><span>renderer and UI never write to the sim</span></div>
+    <div class="panel fact"><b>Typed bus</b><span>every consumer reads the same events</span></div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">09 / 12</div>
+</section>
+
+<!-- 10 TECH EXECUTION -->
+<section class="slide s10">
+  <div class="pad">
+    <div class="kicker">Technical execution</div>
+    <h2>Measured, not promised</h2>
+  </div>
+  <div class="tiles">
+    <div class="panel tile"><div class="big">301</div><h4>Unit tests</h4><p>28 files, all passing: sim, router fallbacks, director, NPCs, Worker budget.</p></div>
+    <div class="panel pink tile"><div class="big">4</div><h4>End-to-end</h4><p>Real Chromium plays the game. Fails on any console error.</p></div>
+    <div class="panel yellow tile"><div class="big sm">3 bots</div><h4>Play the game</h4><p>Random driver (8 seeds x 15k ticks), chaos bot, gig bot for all 6 gig types.</p></div>
+    <div class="panel tile"><div class="big">59</div><h4>fps at 1080p</h4><p>High quality, Intel integrated GPU, p95 frame 16.8 ms.</p></div>
+  </div>
+  <div class="bottom">
+    <div class="panel" style="padding:14px 20px">
+      <table>
+        <tr><th>Quality</th><th>Avg fps</th><th>p95 frame</th><th>Worst frame</th></tr>
+        <tr><td>High</td><td class="n">59.3</td><td>16.8 ms</td><td>67 ms</td></tr>
+        <tr><td>Medium</td><td class="n">52.9</td><td>16.9 ms</td><td>one 788 ms hitch</td></tr>
+        <tr><td>Low</td><td class="n">59.7</td><td>16.8 ms</td><td>33 ms</td></tr>
+      </table>
+    </div>
+    <div class="panel pink note">
+      Simulation costs <b>0.12 to 0.71 ms per tick</b>. The chaos bot checks that every chase ends. Real-GPU run: about 17 s of driving. The medium hitch is probably a first-use shader compile.
+    </div>
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">10 / 12</div>
+</section>
+
+<!-- 11 ORIGINALITY -->
+<section class="slide s11">
+  <div class="pad">
+    <div class="kicker">Originality and assets</div>
+    <h2>All original</h2>
+  </div>
+  <div class="grid">
+    <div class="item"><i>&#10003;</i><div><b>Nothing from any other game</b>No GTA art, maps, music, names or code. Port Halcyon only borrows the vibe of crime-caper sandboxes.</div></div>
+    <div class="item"><i>&#10003;</i><div><b>Names, characters, dialogue</b>Every place, person, car, sponsor and line is ours.</div></div>
+    <div class="item"><i>&#10003;</i><div><b>Art in code</b>City, cars and props are generated procedurally. No third-party art files.</div></div>
+    <div class="item"><i>&#10003;</i><div><b>Music in code</b>Music and SFX are synthesised live with Web Audio. No samples.</div></div>
+  </div>
+  <div class="panel decl"><b>Declared libraries:</b> three.js, Zod, kokoro-js (Kokoro-82M, Apache-2.0). Its phonemizer uses espeak-ng, which is GPL upstream. Full list in AI_LEDGER.md.</div>
+  <div class="shots">
+    <img class="shot" src="../screenshots/10-garage-on-minimap.png" alt="">
+    <img class="shot pinkb" src="../screenshots/06-radio-chase-reaction.png" alt="">
+  </div>
+  <div class="brand">STATIC <b>FM</b></div><div class="num">11 / 12</div>
+</section>
+
+<!-- 12 PLAY IT -->
+<section class="slide s12">
+  <div class="bg"></div><div class="shade"></div>
+  <div class="pad">
+    <div class="kicker">Play it</div>
+    <h1 style="margin-top:10px">Tune in</h1>
+  </div>
+  <div class="rows">
+    <div class="panel r"><b class="t-cyan">Play</b><span class="ph">(link)</span></div>
+    <div class="panel pink r"><b class="t-pink">Code</b><span>https://github.com/abhi-0404/static-fm</span></div>
+    <div class="panel yellow r"><b class="t-yellow">Video</b><span class="ph">(link)</span></div>
+  </div>
+  <div class="foot">STATIC FM 88.8: the radio is talking about you</div>
+  <div class="num">12 / 12</div>
+</section>
+
+</body>
+</html>

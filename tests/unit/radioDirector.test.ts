@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AIRouter } from '../../src/ai/router';
 import type { RadioRequest, RadioSegment } from '../../src/ai/types';
 import type { GameEvent } from '../../src/core/events';
-import { HIGH_SALIENCE, aliasFromCar, beatFromEvent, clockString, colorName, phrase, propBurstSalience } from '../../src/radio/beats';
+import { HIGH_SALIENCE, aliasFromCar, beatFromEvent, colorName, phrase, propBurstSalience } from '../../src/radio/beats';
 import { RadioDirector, type DirectedSegment } from '../../src/radio/director';
 import { emit, makeSim } from './aiFakes';
 
@@ -61,7 +61,7 @@ describe('RadioDirector session intro', () => {
     expect(req.facts.beatData).toEqual([{ kind: 'intro' }]);
     expect(req.facts.beats[0]).toContain('Port Halcyon');
     expect(req.facts.callbacks).toEqual([]);
-    expect(req.facts.timeOfDay).toBe('10:30 PM');
+    expect(req.facts.timeOfDay).toBe('7:30 PM');
     expect(opts?.maxMs).toBeLessThanOrEqual(2000);
     expect(aired).toHaveLength(1);
     expect(aired[0]).toMatchObject({ urgent: true, salience: 0 });
@@ -117,9 +117,6 @@ describe('beat helpers', () => {
     expect(colorName('#222222')).toBe('black');
     expect(colorName('Purple')).toBe('purple');
     expect(aliasFromCar('Vesta Comet', '#2a9d8f')).toBe('the Teal Comet guy');
-    expect(clockString(0)).toBe('10:30 PM');
-    expect(clockString(60)).toBe('10:45 PM');
-    expect(clockString(60 * 20)).toBe('3:30 AM');
   });
 
   it('phrases beats with real numbers', () => {

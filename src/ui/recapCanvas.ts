@@ -182,11 +182,13 @@ export function drawRecapCanvas(data: RecapData): HTMLCanvasElement {
     if (qy + lines.length * 28 + 28 > limit) break;
     ctx.fillStyle = COL.text;
     lines.forEach((l, i) => ctx.fillText(l, qx + 30, qy + i * 28));
-    qy += lines.length * 28 + 2;
+    // The speaker sits tight under its own quote (26 px), with a wider gap (44 px) before the next quote,
+    // so each name clearly belongs to the line above it.
+    qy += lines.length * 28 - 2;
     ctx.font = `700 18px ${BODY}`;
     ctx.fillStyle = COL.cyan;
-    ctx.fillText(`- ${q.speaker.toUpperCase()}`, qx + 30, qy + 14);
-    qy += 38;
+    ctx.fillText(`- ${q.speaker.toUpperCase()}`, qx + 30, qy);
+    qy += 44;
   }
   // Sign-off
   if (data.signOff) {

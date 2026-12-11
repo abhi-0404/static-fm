@@ -63,6 +63,7 @@ export class RadioGrammar {
 
   generate(req: RadioRequest): RadioSegment {
     const rng = new Rng(req.seed);
+    this.picker.noteAired(req.facts.recentLines);
     const slots = requestSlots(req.facts);
     const lines = this.compose(req, rng, slots);
     const usable = lines.length > 0 ? lines : line(HOST_NAME, 'host', SAFE_LINE);
@@ -136,7 +137,7 @@ export class RadioGrammar {
 
   private caller(facts: RadioFacts, rng: Rng, slots: Slots): RadioLine[] {
     const cls = family(facts, slots);
-    const name = this.picker.pick('caller:name', CALLER_NAMES, rng, {}) ?? 'Anonymous';
+    const name = this.picker.pick('caller:name', CALLER_NAMES, rng, {}, false) ?? 'Anonymous';
     const says = this.say(`caller:says:${cls}`, CALLER_SAYS[cls], rng, slots);
     const reply = this.say(`caller:reply:${cls}`, HOST_TO_CALLER[cls], rng, slots);
     return [...line(name, 'caller', says), ...line(HOST_NAME, 'host', reply)];

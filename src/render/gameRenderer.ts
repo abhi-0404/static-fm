@@ -379,6 +379,7 @@ export class GameRenderer {
 
   private updateEffects(state: SimState, dt: number, particles: boolean): void {
     const cam = this.rig.camera.position;
+    this.effects.setCamera(this.rig.camera);
     for (const v of state.vehicles) {
       const pose = this.vehicles.poses.get(v.id);
       if (!pose) continue;

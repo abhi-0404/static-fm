@@ -9,6 +9,7 @@ import type { AIRouter } from '../ai/router';
 import type { BeatData, RadioFacts, RadioSegment, RecapFacts, SegmentKind } from '../ai/types';
 import { Rng, hashString } from '../core/rng';
 import type { EventOf, GameEvent } from '../core/events';
+import { NightClock } from '../game/night';
 import type { SimApi } from '../sim/types';
 import {
   BASE_SALIENCE,
@@ -16,7 +17,6 @@ import {
   HIGH_SALIENCE,
   aliasFromCar,
   beatFromEvent,
-  clockString,
   nearMissSalience,
   phrase,
   propBurstSalience,
@@ -70,6 +70,8 @@ const RECAP_MAX_AI_MS = 4000;
 export interface DirectorOptions {
   /** Air the session intro on the first update (default true). */
   intro?: boolean;
+  /** In-world time string for a sim time (default: the standard night, as the sky shows it). */
+  clock?: (simTime: number) => string;
 }
 
 type Listener = (d: DirectedSegment) => void;
@@ -94,9 +96,12 @@ export class RadioDirector {
   private readonly lastLandmark = new Map<string, number>();
   private introPending: boolean;
   private readonly specials: SpecialRequest[] = [];
+  private readonly clock: (simTime: number) => string;
 
   constructor(private readonly sim: SimApi, private readonly ai: AIRouter, opts: DirectorOptions = {}) {
     this.introPending = opts.intro ?? true;
+    const night = new NightClock();
+    this.clock = opts.clock ?? ((t) => night.timeString(t));
     this.rng = new Rng(hashString(`radio:${sim.state.world.seed}`));
     this.nextFillerAt = sim.state.time + this.rng.range(6, 12);
     this.offEvents = sim.events.onAny((e) => this.onEvent(e));
@@ -352,7 +357,7 @@ export class RadioDirector {
       cash: s.player.cash,
       district: s.district,
       street: s.street,
-      timeOfDay: clockString(s.time),
+      timeOfDay: this.clock(s.time),
       playerAlias: this.alias,
       recentLines: [...this.recentLines],
     };

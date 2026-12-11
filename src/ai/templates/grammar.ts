@@ -37,22 +37,59 @@ export function fill(template: string, slots: Slots): string {
   });
 }
 
+/** How many of the most recent rendered lines are avoided across every pool (a line shared by two pools, or a repeat in another key). */
+export const RECENT_TEXT_WINDOW = 20;
+
 /**
- * No-repeat chooser. Each pool key remembers its recent picks and avoids them while other fillable
- * options exist, so a long session cycles through the whole pool before any line comes back.
+ * No-repeat chooser. Two layers:
+ * 1. Per pool key, a template is never picked again while another fillable template in that pool has been
+ *    used less recently (never-used first, then least recently used), so a pool cycles completely before
+ *    anything comes back.
+ * 2. Across all keys, a template whose rendered text is among the last RECENT_TEXT_WINDOW lines is skipped
+ *    while any other fillable template would give a fresh line.
  */
 export class Picker {
-  private recent = new Map<string, string[]>();
+  private tick = 0;
+  /** key -> template -> the tick it was last picked at. */
+  private readonly lastUsed = new Map<string, Map<string, number>>();
+  /** The last rendered lines, oldest first. */
+  private recentText: string[] = [];
 
-  /** Pick a fillable template from the pool, or undefined when none can be filled. */
-  pick(key: string, pool: readonly string[], rng: Rng, slots: Slots): string | undefined {
+  /** Tell the picker about lines that aired from somewhere else (another tier), so they are avoided too. */
+  noteAired(texts: readonly string[]): void {
+    for (const t of texts) if (!this.recentText.includes(t)) this.remember(t);
+  }
+
+  private remember(text: string): void {
+    this.recentText = [...this.recentText.filter((t) => t !== text), text].slice(-RECENT_TEXT_WINDOW);
+  }
+
+  /**
+   * Pick a fillable template from the pool, or undefined when none can be filled.
+   * `track: false` skips the cross-pool memory (for short names that are not "lines").
+   */
+  pick(key: string, pool: readonly string[], rng: Rng, slots: Slots, track = true): string | undefined {
     const fillable = pool.filter((t) => canFill(t, slots));
     if (fillable.length === 0) return undefined;
-    const seen = this.recent.get(key) ?? [];
-    const fresh = fillable.filter((t) => !seen.includes(t));
-    const choice = rng.pick(fresh.length > 0 ? fresh : fillable);
-    const window = Math.max(1, Math.floor(pool.length * 0.75));
-    this.recent.set(key, [...seen.filter((t) => t !== choice), choice].slice(-window));
+    let candidates = fillable;
+    if (track) {
+      const fresh = fillable.filter((t) => !this.recentText.includes(fill(t, slots)));
+      if (fresh.length > 0) candidates = fresh;
+    }
+    const used = this.lastUsed.get(key) ?? new Map<string, number>();
+    let oldest = Number.POSITIVE_INFINITY;
+    let ties: string[] = [];
+    for (const t of candidates) {
+      const at = used.get(t) ?? -1;
+      if (at < oldest) {
+        oldest = at;
+        ties = [t];
+      } else if (at === oldest) ties.push(t);
+    }
+    const choice = rng.pick(ties);
+    used.set(choice, ++this.tick);
+    this.lastUsed.set(key, used);
+    if (track) this.remember(fill(choice, slots));
     return choice;
   }
 

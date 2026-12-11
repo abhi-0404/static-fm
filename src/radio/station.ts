@@ -45,6 +45,8 @@ export interface SignOff {
 export interface RadioStationOptions {
   /** Air the opening "welcome to STATIC FM" segment on the first update (default true). */
   intro?: boolean;
+  /** In-world time string for a sim time, so the announced time matches the sky (see NightClock.timeString). */
+  clock?: (simTime: number) => string;
 }
 
 /** Non-urgent segments older than this (sim seconds) are dropped instead of aired. */
@@ -76,7 +78,7 @@ export class RadioStation {
   private wake: (() => void) | null = null;
 
   constructor(private readonly sim: SimApi, ai: AIRouter, private voice: VoiceEngine, opts: RadioStationOptions = {}) {
-    this.director = new RadioDirector(sim, ai, { intro: opts.intro ?? true });
+    this.director = new RadioDirector(sim, ai, { intro: opts.intro ?? true, clock: opts.clock });
     this.director.onSegment((d) => this.enqueue(d));
   }
 

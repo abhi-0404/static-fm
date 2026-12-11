@@ -90,14 +90,6 @@ export function aliasFromCar(model: string, color: string): string {
 
 export const DEFAULT_ALIAS = 'the Mystery Motorist';
 
-/** In-game clock for "it is 11:45 PM" fillers: starts at 10:30 PM, a real minute is 15 game minutes. */
-export function clockString(simSeconds: number): string {
-  const total = Math.floor(22 * 60 + 30 + simSeconds / 4) % (24 * 60);
-  const h24 = Math.floor(total / 60);
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${String(total % 60).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
-}
-
 /** Plain-English sentence for a beat, always starting with the alias. The LLM tiers see exactly this text. */
 export function phrase(d: BeatData, alias: string): string {
   const on = d.street ? ` on ${d.street}` : '';

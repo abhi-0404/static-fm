@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core/events';
-import { NightClock, NIGHT_SKY_SPAN, DEFAULT_NIGHT_SECONDS, parseNightSeconds } from '../../src/game/night';
+import { NightClock, NIGHT_SKY_SPAN, DEFAULT_NIGHT_SECONDS, parseNightSeconds, skyClockString } from '../../src/game/night';
 import { NightLedger, RECAP_TITLE, bestQuotes, buildRecap, cashEarned, longestAir, recapText, toRecapFacts, topMoments } from '../../src/game/recap';
 import type { SimStats } from '../../src/sim/types';
 import type { AiredLineView } from '../../src/ui/contracts';
@@ -154,6 +154,39 @@ describe('the night clock', () => {
     expect(night.skyClock(0)).toBe(0);
     expect(night.skyClock(100)).toBeCloseTo(NIGHT_SKY_SPAN);
     expect(night.skyClock(100, 0.5)).toBeCloseTo(0.3);
+  });
+
+  it('announces the in-world time the sky shows: 7:30 PM at golden hour to 6:00 AM at sunrise, at any night length', () => {
+    expect(skyClockString(0)).toBe('7:30 PM');
+    expect(skyClockString(0.12)).toBe('9:05 PM'); // sunset key
+    expect(skyClockString(0.4)).toBe('12:45 AM'); // full night key
+    expect(skyClockString(NIGHT_SKY_SPAN)).toBe('6:00 AM'); // sunrise key
+    expect(skyClockString(Number.NaN)).toBe('7:30 PM');
+    for (const len of [30, 720, 3600]) {
+      const night = new NightClock(len);
+      expect(night.timeString(0)).toBe('7:30 PM');
+      expect(night.timeString(len / 2)).toBe('12:45 AM');
+      expect(night.timeString(len)).toBe('6:00 AM');
+      expect(night.timeString(len * 3)).toBe('6:00 AM'); // clamps at sign-off
+    }
+    // starting mid-loop (?clock=0.4): the string follows the sky's own clock
+    expect(new NightClock(100).timeString(0, 0.4)).toBe(skyClockString(0.4));
+  });
+
+  it('never goes backwards in clock time over a night (PM into AM only once)', () => {
+    const night = new NightClock(600);
+    const minutes = (s: string): number => {
+      const m = /^(\d+):(\d\d) (AM|PM)$/.exec(s)!;
+      return ((Number(m[1]) % 12) + (m[3] === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
+    };
+    let prev = -1;
+    let wraps = 0;
+    for (let t = 0; t <= 600; t += 5) {
+      const mins = minutes(night.timeString(t));
+      if (mins < prev) wraps++;
+      prev = mins;
+    }
+    expect(wraps).toBe(1); // midnight
   });
 
   it('parses ?night=seconds with sane bounds', () => {
