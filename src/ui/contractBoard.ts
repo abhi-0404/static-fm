@@ -6,7 +6,12 @@ import { GIG_TYPE_LABEL, gigIcon, tierBadge } from './icons';
 export interface ContractBoardHandlers {
   onStart(id: string): boolean;
   onRequestMore(): Promise<void>;
+  /** Give up the running gig. */
+  onAbandon(): void;
 }
+
+/** How long the "abandon" button waits for a second click before it resets. */
+const CONFIRM_MS = 3000;
 
 /**
  * Contract board overlay: lists the gig offers (title, giver, brief, payout, type icon, AI-source badge).
@@ -22,6 +27,10 @@ export class ContractBoard {
   private selected = 0;
   private signature = '';
   private busy = false;
+  /** Title of the running gig, or null when none is active. */
+  private activeTitle: string | null = null;
+  private confirming = false;
+  private confirmTimer = 0;
 
   constructor(private readonly handlers: ContractBoardHandlers) {
     this.moreBtn = h('button', { class: 'btn ghost', type: 'button', text: 'ASK FOR MORE WORK', onclick: () => this.requestMore() });
@@ -48,24 +57,29 @@ export class ContractBoard {
     return !this.element.classList.contains('hidden');
   }
 
-  open(offers: GigSpec[], gigActive: boolean): void {
+  /** @param activeTitle title of the running gig, or null when no gig is active */
+  open(offers: GigSpec[], activeTitle: string | null): void {
     this.selected = 0;
     this.signature = '';
+    this.resetConfirm();
     setClass(this.element, 'hidden', false);
-    this.status.textContent = gigActive ? 'You already have a gig running. Finish or abandon it first.' : '';
-    this.refresh(offers);
+    this.status.textContent = '';
+    this.refresh(offers, activeTitle);
   }
 
   close(): void {
+    this.resetConfirm();
     setClass(this.element, 'hidden', true);
   }
 
-  /** Keep the list in sync with the sim while open (offers can arrive asynchronously). */
-  refresh(offers: GigSpec[]): void {
+  /** Keep the list in sync with the sim while open (offers can arrive asynchronously, the gig can end). */
+  refresh(offers: GigSpec[], activeTitle: string | null): void {
     this.offers = offers;
-    const sig = offers.map((o) => o.id).join('|');
+    const sig = `${activeTitle ?? ''}#${offers.map((o) => o.id).join('|')}`;
     if (sig === this.signature) return;
     this.signature = sig;
+    if (activeTitle !== this.activeTitle) this.resetConfirm();
+    this.activeTitle = activeTitle;
     this.selected = Math.min(this.selected, Math.max(0, offers.length - 1));
     this.render();
   }
@@ -84,7 +98,8 @@ export class ContractBoard {
         return true;
       case 'Enter':
       case 'NumpadEnter':
-        this.start(this.offers[this.selected]);
+        if (this.activeTitle === null) this.start(this.offers[this.selected]);
+        else this.abandon();
         return true;
       default:
         return false;
@@ -97,8 +112,29 @@ export class ContractBoard {
     this.render();
   }
 
+  /** First click arms the button, a second one within a few seconds abandons the gig. */
+  private abandon(): void {
+    if (!this.confirming) {
+      this.confirming = true;
+      window.clearTimeout(this.confirmTimer);
+      this.confirmTimer = window.setTimeout(() => {
+        this.confirming = false;
+        this.render();
+      }, CONFIRM_MS);
+      this.render();
+      return;
+    }
+    this.resetConfirm();
+    this.handlers.onAbandon();
+  }
+
+  private resetConfirm(): void {
+    window.clearTimeout(this.confirmTimer);
+    this.confirming = false;
+  }
+
   private start(spec: GigSpec | undefined): void {
-    if (!spec) return;
+    if (!spec || this.activeTitle !== null) return;
     if (this.handlers.onStart(spec.id)) return;
     this.status.textContent = 'Could not start that gig (one may already be running).';
   }
@@ -119,6 +155,19 @@ export class ContractBoard {
 
   private render(): void {
     clear(this.list);
+    if (this.activeTitle !== null) {
+      this.list.append(
+        h(
+          'div',
+          { class: 'board-active' },
+          h('div', { class: 'board-active-label', text: 'GIG IN PROGRESS' }),
+          h('div', { class: 'board-active-title', text: this.activeTitle }),
+          h('div', { class: 'board-active-note', text: 'Finish it, or walk away from the job and take a different one.' }),
+          h('button', { class: 'btn danger', type: 'button', 'data-testid': 'abandon-gig', text: this.confirming ? 'SURE? CLICK AGAIN TO ABANDON' : 'ABANDON GIG', onclick: () => this.abandon() }),
+        ),
+      );
+      return;
+    }
     if (this.offers.length === 0) {
       this.list.append(h('div', { class: 'board-empty', text: 'No gigs posted right now. Ask around for more work.' }));
       return;

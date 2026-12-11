@@ -215,6 +215,13 @@ export interface ActiveGig {
   damageAtStart: number;
   smashed: number;
   status: 'active' | 'done' | 'failed';
+  /**
+   * 'steps' while the player works through spec.steps; 'extra' once the last step is reached but the extra goals
+   * (smash quota, shaking the cops) are still pending. In 'extra', stepIndex === spec.steps.length.
+   */
+  phase: 'steps' | 'extra';
+  /** Seconds left on the extra-goal countdown while phase is 'extra' (0 otherwise). */
+  extraTime: number;
 }
 
 export interface SimStats {

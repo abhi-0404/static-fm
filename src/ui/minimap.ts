@@ -27,6 +27,7 @@ export class Minimap {
   private routeFrom: Vec2 = { x: 0, z: 0 };
   private routeTo: Vec2 | null = null;
   private time = 0;
+  private highlight: Vec2 | null = null;
 
   constructor(
     private readonly world: WorldMap,
@@ -41,6 +42,11 @@ export class Minimap {
 
   show(on: boolean): void {
     this.element.classList.toggle('hidden', !on);
+  }
+
+  /** Mark a place (the onboarding "talk to a local" hint) with a pulsing green ring, or clear it with null. */
+  setHighlight(pos: Vec2 | null): void {
+    this.highlight = pos;
   }
 
   /** Redraw. `target` is the current gig step position (or null); `heading` is the player's facing. */
@@ -73,6 +79,7 @@ export class Minimap {
     this.drawRoute(ctx, s);
     this.drawLandmarks(ctx, s);
     this.drawPolice(ctx, state, s);
+    if (this.highlight) this.drawHighlight(ctx, this.highlight, s, px, pz);
     if (target) this.drawTarget(ctx, target, s, px, pz);
     ctx.restore();
 
@@ -151,6 +158,22 @@ export class Minimap {
       ctx.arc(v.pos.x, v.pos.z, 5 / s, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  private drawHighlight(ctx: CanvasRenderingContext2D, t: Vec2, s: number, px: number, pz: number): void {
+    const dx = t.x - px;
+    const dz = t.z - pz;
+    const d = Math.hypot(dx, dz);
+    const limit = VIEW_RADIUS_M - 14;
+    const k = d > limit ? limit / d : 1;
+    const pulse = 1 + 0.3 * Math.sin(this.time * 5);
+    ctx.strokeStyle = '#7dff6a';
+    ctx.fillStyle = 'rgba(125,255,106,0.25)';
+    ctx.lineWidth = 3 / s;
+    ctx.beginPath();
+    ctx.arc(px + dx * k, pz + dz * k, 11 * pulse / s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   private drawTarget(ctx: CanvasRenderingContext2D, t: Vec2, s: number, px: number, pz: number): void {

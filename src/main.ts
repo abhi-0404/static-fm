@@ -1,7 +1,7 @@
 import { hideFatal, showFatal } from './app/fatal';
 import { Game } from './app/game';
 import { parseParams } from './app/params';
-import { loadSettings } from './ui/settings';
+import { DEFAULT_SETTINGS, loadSettings } from './ui/settings';
 import { TitleScreen } from './ui/titleScreen';
 import './style.css';
 
@@ -14,24 +14,26 @@ async function boot(): Promise<void> {
 
   window.addEventListener('unhandledrejection', (e) => console.error('[unhandled rejection]', e.reason));
 
-  const settings = loadSettings();
-  if (params.test) settings.voice = 'off';
+  // Test mode ignores (and never writes) the saved settings so a test run cannot leave voice 'off' behind.
+  const settings = params.test ? { ...DEFAULT_SETTINGS, voice: 'off' as const } : loadSettings();
 
   let sim;
   let routeFn;
+  let attract;
   if (params.fake) {
     const { createFakeSim } = await import('./dev/fakeSim');
     sim = createFakeSim(params.seed);
     routeFn = (_w: unknown, from: { x: number; z: number }, to: { x: number; z: number }) => [from, { x: from.x, z: to.z }, to];
   } else {
-    const [{ createSim }, nav] = await Promise.all([import('./sim/sim'), import('./sim/nav')]);
+    const [{ createSim }, nav, { AttractMode }] = await Promise.all([import('./sim/sim'), import('./sim/nav'), import('./app/attract')]);
     sim = createSim(params.seed);
     routeFn = nav.findRoute;
+    if (!params.test) attract = new AttractMode(() => createSim(params.seed));
   }
 
   let game: Game;
   try {
-    game = new Game({ canvas, uiRoot, params, sim, routeFn, settings });
+    game = new Game({ canvas, uiRoot, params, sim, routeFn, settings, attract });
   } catch (err) {
     console.error(err);
     showFatal('Cannot start graphics', 'This browser could not create a WebGL context. Try a recent Chrome, Edge or Firefox with hardware acceleration turned on.');

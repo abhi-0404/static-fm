@@ -1,4 +1,5 @@
-import type { SimState, Vec2 } from '../sim/types';
+import { EXTRA_GOAL_GRACE } from '../sim/gigs';
+import type { ActiveGig, SimState, Vec2 } from '../sim/types';
 import { speedOf } from '../render/kinematics';
 import type { NpcInfoView, ScreenProjector } from './contracts';
 import { h, money, setClass, setText } from './dom';
@@ -160,13 +161,22 @@ export class Hud {
     const step = g.spec.steps[g.stepIndex];
     setText(this.gigType, `${GIG_TYPE_LABEL[g.spec.type]}  •  ${g.spec.giver.toUpperCase()}`);
     setText(this.gigTitle, g.spec.title);
-    setText(this.gigStep, step ? `${g.stepIndex + 1}/${g.spec.steps.length}  ${step.label}` : 'Done');
+    const extra = !step && g.phase === 'extra';
+    setText(this.gigStep, step ? `${g.stepIndex + 1}/${g.spec.steps.length}  ${step.label}` : extra ? extraGoalText(g, state.player.heat) : 'Done');
 
+    // Time left on the current limit: the step limit, or the extra-goal countdown after the last step.
     let remaining = -1;
-    if (step && step.timeLimit > 0) remaining = Math.max(0, step.timeLimit - g.stepTime);
+    let limit = 0;
+    if (step && step.timeLimit > 0) {
+      limit = step.timeLimit;
+      remaining = Math.max(0, step.timeLimit - g.stepTime);
+    } else if (extra) {
+      limit = EXTRA_GOAL_GRACE;
+      remaining = Math.max(0, g.extraTime);
+    }
     setText(this.gigTimer, remaining >= 0 ? formatTime(remaining) : formatTime(g.totalTime));
     setClass(this.gigTimer, 'urgent', remaining >= 0 && remaining < 10);
-    this.gigBar.style.width = `${step && step.timeLimit > 0 ? Math.max(0, Math.min(100, (remaining / step.timeLimit) * 100)) : 100}%`;
+    this.gigBar.style.width = `${limit > 0 ? Math.max(0, Math.min(100, (remaining / limit) * 100)) : 100}%`;
 
     const t = ctx.target;
     if (!t) {
@@ -217,6 +227,17 @@ export class Hud {
     setText(this.prompt, text);
     setClass(this.prompt, 'hidden', text === '');
   }
+}
+
+/** What is still missing once the last step is reached: the smash quota or shaking the cops. */
+export function extraGoalText(g: ActiveGig, heat: number): string {
+  const { smashTarget, loseHeatFrom } = g.spec.rules;
+  if (smashTarget && g.smashed < smashTarget.count) return `Smash ${g.smashed}/${smashTarget.count} ${smashTarget.kind.replace(/_/g, ' ')}`;
+  if (loseHeatFrom !== undefined && heat > 0) {
+    const stars = Math.max(1, Math.ceil(heat - 1e-6));
+    return `Lose the heat (${stars} star${stars === 1 ? '' : 's'})`;
+  }
+  return 'Wrapping up';
 }
 
 function formatTime(sec: number): string {

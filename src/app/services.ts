@@ -58,6 +58,7 @@ export async function createServices(sim: SimApi, params: Params, voice: VoiceMo
 
   const station = new RadioStation(sim, router, createVoiceEngine(voice, audioCtx ?? undefined));
   station.onLine((l) => lines.push(l));
+
   const gigs = new GigDirector(sim, router);
   const npcs = new NpcManager(sim, router, gigs);
 

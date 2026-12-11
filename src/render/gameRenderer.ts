@@ -4,6 +4,7 @@ import type { SimState, Vec2, WorldMap } from '../sim/types';
 import { CameraRig, type CameraTarget } from './camera';
 import { City } from './cityBuilder';
 import { Effects } from './effects';
+import { OcclusionGrid } from './occlusion';
 import { PoseBuffer, type Pose } from './interp';
 import { forwardSpeed } from './kinematics';
 import { People } from './people';
@@ -42,6 +43,9 @@ export interface ScreenPoint {
   behind: boolean;
 }
 
+/** A pose jump bigger than this between frames is a teleport or respawn: the camera snaps instead of easing. */
+const TELEPORT_SNAP_M = 30;
+
 const DEBRIS: Partial<Record<PropKind, string[]>> = {
   hydrant: ['#6ad0ff', '#d6322e', '#ffffff'],
   fruit_stand: ['#e84a3c', '#ffb02e', '#6cc04a', '#ffd84a'],
@@ -73,6 +77,7 @@ export class GameRenderer {
   private readonly governor: QualityGovernor;
   private readonly autoQuality: boolean;
   private readonly cleanup: (() => void)[] = [];
+  private readonly occluders: OcclusionGrid;
 
   private level: QualityLevel;
   private width = 1;
@@ -103,6 +108,8 @@ export class GameRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
+    this.occluders = new OcclusionGrid(world.bounds, world.buildings);
+    this.rig.setOccluders(this.occluders);
     this.sky = new SkySystem(this.scene);
     this.city = new City(world);
     this.water = new Water(world.water);
@@ -245,6 +252,7 @@ export class GameRenderer {
   update(state: SimState, alpha: number, dt: number): void {
     this.now += dt;
     const q = QUALITY_PRESETS[this.level];
+    this.occluders.addProps(state.props);
 
     const target = this.followTarget(state, alpha, dt);
     this.rig.update(target, dt, this.now);
@@ -337,7 +345,7 @@ export class GameRenderer {
     const v = p.vehicleId !== null ? state.vehicles.find((c) => c.id === p.vehicleId) : undefined;
     const src = v ?? p;
     const pose = this.playerBuf.sample(0, src.pos, src.heading, alpha, this.scratch);
-    if (this.hasPose && Math.hypot(pose.x - this.lastPose.x, pose.z - this.lastPose.z) > 40) this.rig.snap();
+    if (this.hasPose && Math.hypot(pose.x - this.lastPose.x, pose.z - this.lastPose.z) > TELEPORT_SNAP_M) this.rig.snap();
     this.lastPose = { x: pose.x, z: pose.z, h: pose.h };
     this.hasPose = true;
 

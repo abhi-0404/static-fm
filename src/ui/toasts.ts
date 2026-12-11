@@ -39,7 +39,7 @@ export class Toasts {
         this.push('GIG STARTED', `${e.title}  (from ${e.giver})`, 'info');
         break;
       case 'gig_step':
-        this.push(`STEP ${e.step + 1}/${e.of}`, e.label, 'info');
+        this.push(`STEP ${e.step}/${e.of}`, e.label, 'info');
         break;
       case 'gig_completed':
         this.push('GIG COMPLETE', `${e.title}  +${money(e.payout + e.bonus)}`, 'good');

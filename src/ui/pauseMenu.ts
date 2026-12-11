@@ -2,18 +2,23 @@ import { h, setClass } from './dom';
 import type { Settings } from './settings';
 import { SettingsForm } from './settingsForm';
 
-/** Pause menu: resume, settings, mute and restart. */
+const CONFIRM_MS = 3000;
+
+/** Pause menu: resume, settings, mute, abandon the running gig and restart. */
 export class PauseMenu {
   readonly element: HTMLElement;
   private readonly form: SettingsForm;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly abandonBtn: HTMLButtonElement;
+  private confirmTimer = 0;
 
   constructor(
     initial: Settings,
-    private readonly handlers: { onResume(): void; onRestart(): void; onSettings(s: Settings): void; onToggleMute(): boolean },
+    private readonly handlers: { onResume(): void; onRestart(): void; onSettings(s: Settings): void; onToggleMute(): boolean; onAbandon(): void },
   ) {
     this.form = new SettingsForm(initial, (s) => handlers.onSettings(s));
     this.muteBtn = h('button', { class: 'btn ghost', type: 'button', text: 'MUSIC: ON', onclick: () => this.toggleMute() });
+    this.abandonBtn = h('button', { class: 'btn danger hidden', type: 'button', 'data-testid': 'pause-abandon-gig', text: 'ABANDON GIG', onclick: () => this.abandon() });
     this.element = h(
       'div',
       { class: 'overlay pause hidden', role: 'dialog', 'aria-label': 'Paused' },
@@ -27,6 +32,7 @@ export class PauseMenu {
           { class: 'panel-foot' },
           h('button', { class: 'btn', type: 'button', text: 'RESUME', onclick: () => handlers.onResume() }),
           this.muteBtn,
+          this.abandonBtn,
           h('button', { class: 'btn ghost', type: 'button', text: 'NEW CITY', onclick: () => handlers.onRestart() }),
         ),
       ),
@@ -37,14 +43,41 @@ export class PauseMenu {
     return !this.element.classList.contains('hidden');
   }
 
-  open(settings: Settings): void {
+  open(settings: Settings, gigActive = false): void {
     this.form.setValues(settings);
+    this.setGigActive(gigActive);
     this.muteBtn.textContent = settings.musicMuted ? 'MUSIC: OFF' : 'MUSIC: ON';
     setClass(this.element, 'hidden', false);
   }
 
   close(): void {
+    this.resetConfirm();
     setClass(this.element, 'hidden', true);
+  }
+
+  /** Show the abandon button only while a gig is running. */
+  setGigActive(active: boolean): void {
+    if (!active) this.resetConfirm();
+    setClass(this.abandonBtn, 'hidden', !active);
+  }
+
+  /** First click arms the button, a second one within a few seconds abandons the gig. */
+  private abandon(): void {
+    if (this.abandonBtn.dataset.armed !== '1') {
+      this.abandonBtn.dataset.armed = '1';
+      this.abandonBtn.textContent = 'SURE? CLICK AGAIN';
+      window.clearTimeout(this.confirmTimer);
+      this.confirmTimer = window.setTimeout(() => this.resetConfirm(), CONFIRM_MS);
+      return;
+    }
+    this.resetConfirm();
+    this.handlers.onAbandon();
+  }
+
+  private resetConfirm(): void {
+    window.clearTimeout(this.confirmTimer);
+    delete this.abandonBtn.dataset.armed;
+    this.abandonBtn.textContent = 'ABANDON GIG';
   }
 
   private toggleMute(): void {

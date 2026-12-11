@@ -5,6 +5,7 @@ import { InputController } from '../ui/input';
 import type { RouteFn } from '../ui/minimap';
 import { saveSettings, type Settings } from '../ui/settings';
 import { UiManager } from '../ui/uiManager';
+import type { AttractMode } from './attract';
 import { hideFatal, showFatal } from './fatal';
 import { GameLoop } from './loop';
 import type { Params } from './params';
@@ -19,11 +20,13 @@ export interface GameInit {
   sim: SimApi;
   routeFn: RouteFn;
   settings: Settings;
+  /** Title-screen demo drive (a second sim driven by the autopilot). Absent in ?test=1 and ?fake=1: the title then orbits the city. */
+  attract?: AttractMode;
 }
 
 /**
  * Wires the sim, renderer, input, audio, services and UI together and owns the fixed-step loop.
- * Phases: 'title' (orbiting camera, sim frozen) then 'play'.
+ * Phases: 'title' (the attract-mode car is followed by the chase camera, or an orbit camera when there is no demo) then 'play'.
  */
 export class Game {
   readonly renderer: GameRenderer;
@@ -36,6 +39,7 @@ export class Game {
   private phase: 'title' | 'play' = 'title';
   private lastInput: Readonly<InputState> = NO_INPUT;
   private consecutiveErrors = 0;
+  private radioPaused = false;
 
   constructor(private readonly init: GameInit) {
     const { canvas, sim, params } = init;
@@ -49,7 +53,8 @@ export class Game {
       },
     });
     if (params.clock !== null) this.renderer.setClock(params.clock);
-    this.renderer.setAttract(true);
+    // With a demo drive the chase camera follows its car; otherwise orbit the static city.
+    this.renderer.setAttract(!init.attract);
     this.audio.setVolume(init.settings.musicVolume);
     this.audio.setMuted(init.settings.musicMuted);
 
@@ -72,7 +77,7 @@ export class Game {
     this.loop = new GameLoop({
       step: () => this.step(),
       frame: (alpha, dt) => this.frame(alpha, dt),
-      simPaused: () => params.test || this.phase !== 'play' || (this.ui?.modal ?? 'none') !== 'none',
+      simPaused: () => params.test || (this.phase === 'play' ? (this.ui?.modal ?? 'none') !== 'none' : !this.init.attract),
     });
     this.loop.start();
   }
@@ -103,9 +108,11 @@ export class Game {
         window.location.search = q.toString();
       },
       onToggleMute: () => this.toggleMute(),
+      onboarding: !params.test,
     });
     this.ui.setPlaying(true);
     this.renderer.setAttract(false);
+    this.renderer.capture(sim.state);
     this.phase = 'play';
     this.input.enabled = true;
 
@@ -115,6 +122,10 @@ export class Game {
         stepOnce: (input) => this.stepOnce(input),
         radioLines: () => services.airedLines(),
         aiStats: () => services.aiStats(),
+        cameraPosition: () => {
+          const p = this.renderer.rig.camera.position;
+          return { x: p.x, y: p.y, z: p.z };
+        },
       });
     }
   }
@@ -123,7 +134,7 @@ export class Game {
   applySettings(next: Settings, initial: boolean): void {
     const prev = this.settings;
     this.settings = next;
-    saveSettings(next);
+    this.persist();
     this.audio.setVolume(next.musicVolume);
     this.audio.setMuted(next.musicMuted);
     if (next.quality !== prev.quality || (initial && !this.init.params.quality)) this.renderer.setQuality(next.quality);
@@ -136,11 +147,24 @@ export class Game {
   private toggleMute(): boolean {
     const muted = this.audio.toggleMute();
     this.settings = { ...this.settings, musicMuted: muted };
-    saveSettings(this.settings);
+    this.persist();
     return muted;
   }
 
+  /** Test mode (?test=1) must never write the player's saved settings. */
+  private persist(): void {
+    if (!this.init.params.test) saveSettings(this.settings);
+  }
+
   private step(): void {
+    if (this.phase !== 'play') {
+      const demo = this.init.attract;
+      if (demo) {
+        this.renderer.capture(demo.state);
+        demo.step();
+      }
+      return;
+    }
     const input = this.input.sample();
     this.lastInput = input;
     this.renderer.capture(this.init.sim.state);
@@ -169,10 +193,16 @@ export class Game {
   private frameBody(alpha: number, dt: number): void {
     const { sim, params } = this.init;
     this.input.poll(dt);
-    const state = sim.state;
+    const state = this.phase !== 'play' && this.init.attract ? this.init.attract.state : sim.state;
     const ui = this.ui;
     const services = this.services;
     if (this.phase === 'play' && ui && services) {
+      // Every modal (pause, contract board, NPC chat) silences the radio so it never talks over the menu or a conversation.
+      const paused = ui.modal !== 'none';
+      if (paused !== this.radioPaused) {
+        this.radioPaused = paused;
+        if (typeof services.radio.setPaused === 'function') services.radio.setPaused(paused);
+      }
       if (!params.test && ui.modal !== 'pause') {
         services.radio.update(dt);
         services.gigs.update?.(dt);
@@ -182,6 +212,8 @@ export class Game {
       ui.update(dt, state, {
         speedFactor: state.player.vehicleId !== null ? this.renderer.speedFactor : 0,
         render: () => this.renderer.stats(),
+        musicMood: this.audio.musicMood,
+        musicMuted: this.settings.musicMuted,
         ai: services.aiStats(),
         debugExtra: [
           `tick ${state.tick}  t ${state.time.toFixed(1)}s  vehicles ${state.vehicles.length}  peds ${state.peds.length}  props ${state.props.length}`,

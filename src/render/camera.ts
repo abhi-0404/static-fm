@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { damp, lerpAngle, wrapAngle } from './kinematics';
+import type { OcclusionGrid } from './occlusion';
 
 /** What the camera follows each frame (already interpolated). */
 export interface CameraTarget {
@@ -19,6 +20,13 @@ export interface CameraTarget {
 }
 
 const BASE_FOV = 62;
+/** Closest the occlusion pull-in may bring the camera to the car (metres). Kept small: a camera 3 m away would sit inside a wall the car is parked against. */
+const MIN_CAM_DIST = 1.4;
+/** Clearance kept between the camera and walls (metres). */
+const CAM_PAD = 0.7;
+/** Extra height when the camera is pulled all the way in (scaled by how far it was pulled). */
+const PULL_RAISE = 2.8;
+const MIN_CAM_Y = 0.7;
 
 /**
  * Smooth third-person rig. In a car: chases from behind, swings with a slight lag, looks ahead into turns and
@@ -37,6 +45,9 @@ export class CameraRig {
   private attractCenter: { x: number; z: number } | null = null;
   private attractAngle = 0;
   private needsSnap = true;
+  private occluders: OcclusionGrid | null = null;
+  /** Smoothed fraction (0..1) of the way from the car to the desired camera spot that is clear of buildings. */
+  private clearFrac = 1;
   private readonly look = new THREE.Vector3();
 
   /** Camera heading in radians (sim convention): where the camera looks along the ground. Input is relative to this. */
@@ -68,6 +79,11 @@ export class CameraRig {
   setAttract(center: { x: number; z: number } | null): void {
     this.attractCenter = center;
     this.needsSnap = true;
+  }
+
+  /** Buildings and lamp poles the chase camera must not clip into. */
+  setOccluders(grid: OcclusionGrid | null): void {
+    this.occluders = grid;
   }
 
   /** Jump straight to the target without easing (after teleports and respawns). */
@@ -118,10 +134,31 @@ export class CameraRig {
 
     const dx = Math.cos(this.yawValue);
     const dz = Math.sin(this.yawValue);
-    this.camera.position.set(t.x - dx * this.dist, t.y + this.height, t.z - dz * this.dist);
+    this.placeCamera(t, dx, dz, snap, dt);
     const ahead = t.mode === 'vehicle' ? 3.5 + Math.min(s, 40) * 0.11 : 1.5;
     this.look.set(t.x + dx * ahead, t.y + (t.mode === 'vehicle' ? 1.0 : 1.4), t.z + dz * ahead);
     this.camera.lookAt(this.look);
+  }
+
+  /** Put the camera behind the target, pulled in front of the first building or pole between it and the car. */
+  private placeCamera(t: CameraTarget, dx: number, dz: number, snap: boolean, dt: number): void {
+    const ox = t.x;
+    const oy = t.y + 1.3;
+    const oz = t.z;
+    const px = t.x - dx * this.dist;
+    const py = t.y + this.height;
+    const pz = t.z - dz * this.dist;
+    let frac = 1;
+    if (this.occluders) {
+      const len = Math.hypot(px - ox, py - oy, pz - oz);
+      const hit = this.occluders.firstHit(ox, oy, oz, px, py, pz, CAM_PAD);
+      if (hit !== null) frac = Math.min(1, Math.max(hit, MIN_CAM_DIST / Math.max(len, 1e-3)));
+    }
+    // Pull in fast (never show the inside of a wall), ease back out slowly; teleports snap.
+    this.clearFrac = snap ? frac : this.clearFrac + (frac - this.clearFrac) * damp(frac < this.clearFrac ? 24 : 2.4, dt);
+    const f = this.clearFrac;
+    const y = oy + (py - oy) * f + (1 - f) * PULL_RAISE;
+    this.camera.position.set(ox + (px - ox) * f, Math.max(MIN_CAM_Y, y), oz + (pz - oz) * f);
   }
 
   private updateAttract(c: { x: number; z: number }, dt: number): void {

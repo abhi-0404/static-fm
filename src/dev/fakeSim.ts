@@ -168,7 +168,7 @@ export function createFakeSim(seed: number): SimApi {
             events.emit({ type: 'gig_completed', t: state.time, gigId: g.spec.id, title: g.spec.title, payout: g.spec.payout, bonus: 0, time: g.totalTime });
             state.gig = null;
           } else {
-            events.emit({ type: 'gig_step', t: state.time, gigId: g.spec.id, step: g.stepIndex, of: g.spec.steps.length, label: g.spec.steps[g.stepIndex]!.label });
+            events.emit({ type: 'gig_step', t: state.time, gigId: g.spec.id, step: g.stepIndex + 1, of: g.spec.steps.length, label: g.spec.steps[g.stepIndex]!.label });
           }
         }
       }
@@ -180,11 +180,13 @@ export function createFakeSim(seed: number): SimApi {
       const spec = state.offers.find((o) => o.id === id);
       if (!spec || state.gig) return false;
       state.offers = state.offers.filter((o) => o.id !== id);
-      state.gig = { spec, stepIndex: 0, stepTime: 0, totalTime: 0, damageAtStart: 0, smashed: 0, status: 'active' };
+      state.gig = { spec, stepIndex: 0, stepTime: 0, totalTime: 0, damageAtStart: 0, smashed: 0, status: 'active', phase: 'steps', extraTime: 0 };
       events.emit({ type: 'gig_started', t: state.time, gigId: id, title: spec.title, giver: spec.giver });
       return true;
     },
     abandonGig() {
+      const g = state.gig;
+      if (g && g.status === 'active') events.emit({ type: 'gig_failed', t: state.time, gigId: g.spec.id, title: g.spec.title, reason: 'abandoned' });
       state.gig = null;
     },
     resolveTarget,
@@ -262,8 +264,15 @@ export class FakeRadio implements RadioView {
     this.speakingLeft = 0;
   }
 
+  private paused = false;
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
   /** Advance by `dt` seconds. */
   update(dt: number): void {
+    if (this.paused) return;
     this.idle -= dt;
     if (this.idle <= 0 && this.queue.length === 0 && this.speakingLeft <= 0) {
       this.enqueue('news', 'And now the traffic: it is dusk, the neon is on, and nobody is obeying the speed limit.');

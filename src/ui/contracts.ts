@@ -19,6 +19,8 @@ export interface RadioView {
   readonly ducking: number;
   onLine(cb: (line: AiredLineView) => void): () => void;
   skip(): void;
+  /** Pause or resume the voice (RadioStation.setPaused). Optional: older stations do not have it. */
+  setPaused?(paused: boolean): void;
 }
 
 /** One talkable character (matches NpcInfo in src/npc/manager.ts). */

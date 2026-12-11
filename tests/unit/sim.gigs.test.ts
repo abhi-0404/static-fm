@@ -74,7 +74,8 @@ describe('gig runtime', () => {
     expect(done.bonus).toBe(80);
     expect(sim.state.player.cash).toBe(cash + 480);
     expect(sim.state.stats.gigsDone).toBe(1);
-    expect(eventsOf(sim, 'gig_step').map((e) => [e.step, e.of])).toEqual([[1, 2], [2, 2]]);
+    // gig_step announces the NEW current step only: no event after the final step.
+    expect(eventsOf(sim, 'gig_step').map((e) => [e.step, e.of, e.label])).toEqual([[2, 2, 'Drop it at the pier']]);
     expect(eventsOf(sim, 'cash_changed')[0]).toMatchObject({ delta: 480 });
     runTicks(sim, 60 * 5);
     expect(sim.state.gig).toBeNull();
@@ -153,6 +154,38 @@ describe('gig runtime', () => {
     sim.startGig('discount');
     goTo(sim, 'pier');
     expect(eventsOf(sim, 'gig_completed')[0]!.payout).toBe(300);
+  });
+
+  it('gig_step carries the new step index and label, never exceeds the total, and is silent after the last step', () => {
+    const sim = createSim(1);
+    sim.addOffer(gig('three', { steps: [
+      { label: 'One', at: 'burger_shack', timeLimit: 0 },
+      { label: 'Two', at: 'pier', timeLimit: 0 },
+      { label: 'Three', at: 'fish_market', timeLimit: 0 },
+    ] }));
+    sim.startGig('three');
+    goTo(sim, 'burger_shack');
+    goTo(sim, 'pier');
+    goTo(sim, 'fish_market');
+    const steps = eventsOf(sim, 'gig_step');
+    expect(steps.map((e) => [e.step, e.of, e.label])).toEqual([[2, 3, 'Two'], [3, 3, 'Three']]);
+    for (const e of steps) expect(e.step).toBeLessThanOrEqual(e.of);
+    expect(sim.state.gig!.status).toBe('done');
+  });
+
+  it('exposes the extra-goal phase and its countdown while the smash quota is pending', () => {
+    const sim = createSim(1);
+    sim.addOffer(gig('smashy', { type: 'smash', steps: [{ label: 'Get to the market', at: 'fish_market', timeLimit: 0 }], rules: { smashTarget: { kind: 'fruit_stand', count: 2 } } }));
+    sim.startGig('smashy');
+    expect(sim.state.gig).toMatchObject({ phase: 'steps', extraTime: 0 });
+    goTo(sim, 'fish_market');
+    runTicks(sim, 60);
+    const g = sim.state.gig!;
+    expect(g.status).toBe('active');
+    expect(g.phase).toBe('extra');
+    expect(g.extraTime).toBeGreaterThan(140);
+    expect(g.extraTime).toBeLessThan(150);
+    expect(eventsOf(sim, 'gig_step')).toHaveLength(0);
   });
 
   it('abandoning fails the gig', () => {

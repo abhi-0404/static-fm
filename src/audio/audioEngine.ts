@@ -39,6 +39,11 @@ export class AudioEngine {
     return this.muted;
   }
 
+  /** The mood the music is playing right now ('calm' or 'chase'), or null before the music starts. */
+  get musicMood(): 'calm' | 'chase' | null {
+    return this.music?.currentMood ?? null;
+  }
+
   /** Create the context and start the music. Must be called from a user gesture (key press or click). Idempotent. */
   start(): AudioContext | null {
     if (this.ctx) {

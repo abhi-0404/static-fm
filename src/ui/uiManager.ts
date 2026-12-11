@@ -9,7 +9,9 @@ import { isTyping } from './dom';
 import { Hud } from './hud';
 import type { GameAction } from './input';
 import { Minimap, type RouteFn } from './minimap';
+import { NPC_CHARACTERS } from '../npc/personas';
 import { NpcChat } from './npcChat';
+import { ObjectiveTracker } from './objectives';
 import { PauseMenu } from './pauseMenu';
 import { RadioPanel } from './radioPanel';
 import type { Settings } from './settings';
@@ -33,6 +35,8 @@ export interface UiDeps {
   onRestart(): void;
   /** Toggles music mute and returns the new muted state. */
   onToggleMute(): boolean;
+  /** Show the first-minute objective tracker (off in ?test=1). */
+  onboarding?: boolean;
 }
 
 /** Per-frame extras for the UI. */
@@ -42,6 +46,9 @@ export interface UiFrame {
   render: () => RenderStats;
   ai: AIStats | null;
   debugExtra: string[];
+  /** The mood of the music that is playing, for the radio strip. */
+  musicMood?: string | null;
+  musicMuted?: boolean;
 }
 
 const NPC_POLL_S = 0.2;
@@ -62,6 +69,7 @@ export class UiManager {
   private readonly pause: PauseMenu;
   private readonly booked = new BookedOverlay();
   private readonly speedLines = new SpeedLines();
+  private readonly objectives: ObjectiveTracker | null;
 
   private modalState: Modal = 'none';
   private playing = false;
@@ -79,6 +87,13 @@ export class UiManager {
       return v ? Math.hypot(v.vel.x, v.vel.z) : 0;
     });
     this.toasts.attach(sim.events);
+    this.objectives = deps.onboarding ? new ObjectiveTracker(NPC_CHARACTERS.map((c) => c.landmarkId)) : null;
+    if (this.objectives) {
+      const tracker = this.objectives;
+      sim.events.on('gig_started', () => tracker.note({ gigStarted: true }));
+      sim.events.on('gig_completed', () => tracker.note({ gigEnded: true }));
+      sim.events.on('gig_failed', () => tracker.note({ gigEnded: true }));
+    }
     this.minimap = new Minimap(deps.world, deps.routeFn);
     this.radioPanel = new RadioPanel(deps.radio);
     this.board = new ContractBoard({
@@ -88,6 +103,7 @@ export class UiManager {
         return ok;
       },
       onRequestMore: () => deps.gigs.requestGig(),
+      onAbandon: () => sim.abandonGig(),
     });
     this.chat = new NpcChat(deps.npcs, () => this.closeModal());
     this.pause = new PauseMenu(deps.getSettings(), {
@@ -95,6 +111,10 @@ export class UiManager {
       onRestart: () => deps.onRestart(),
       onSettings: (s) => deps.onSettingsChange(s),
       onToggleMute: () => deps.onToggleMute(),
+      onAbandon: () => {
+        sim.abandonGig();
+        this.closeModal();
+      },
     });
 
     deps.root.append(
@@ -103,6 +123,7 @@ export class UiManager {
       this.minimap.element,
       this.radioPanel.element,
       this.toasts.element,
+      ...(this.objectives ? [this.objectives.element] : []),
       this.board.element,
       this.chat.element,
       this.pause.element,
@@ -186,10 +207,15 @@ export class UiManager {
       this.npc = this.deps.npcs.nearby();
     }
     this.hud.update(state, { projector: this.deps.projector, target: this.target, npc: this.npc }, dt);
+    this.objectives?.note({ car: state.player.mode === 'vehicle' });
+    this.objectives?.update(this.modalState === 'none' && !state.player.busted);
+    this.minimap.setHighlight(this.objectives?.minimapMarker(state.world, state.player.pos) ?? null);
     this.minimap.update(state, this.target, dt);
-    this.radioPanel.update(dt);
+    this.radioPanel.update(dt, { mood: frame.musicMood ?? null, muted: frame.musicMuted ?? false });
     this.speedLines.update(frame.speedFactor, this.time);
-    if (this.modalState === 'board') this.board.refresh(state.offers);
+    const active = state.gig?.status === 'active';
+    if (this.modalState === 'board') this.board.refresh(state.offers, active ? (state.gig?.spec.title ?? '') : null);
+    else if (this.modalState === 'pause') this.pause.setGigActive(active);
   }
 
   private refreshTarget(state: SimState): void {
@@ -203,16 +229,18 @@ export class UiManager {
 
   private openBoard(): void {
     this.modalState = 'board';
-    this.board.open(this.deps.sim.state.offers, this.deps.sim.state.gig?.status === 'active');
+    const gig = this.deps.sim.state.gig;
+    this.board.open(this.deps.sim.state.offers, gig?.status === 'active' ? gig.spec.title : null);
   }
 
   private openChat(npc: NpcInfoView): void {
     this.modalState = 'chat';
+    this.objectives?.note({ talked: true });
     this.chat.open(npc);
   }
 
   private openPause(): void {
     this.modalState = 'pause';
-    this.pause.open(this.deps.getSettings());
+    this.pause.open(this.deps.getSettings(), this.deps.sim.state.gig?.status === 'active');
   }
 }

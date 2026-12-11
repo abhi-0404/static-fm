@@ -12,6 +12,8 @@ export interface TestHooks {
   events(): GameEvent[];
   radioLines(): AiredLineView[];
   readonly ai: AIStats | null;
+  /** Current chase-camera position (for camera occlusion checks). */
+  camera(): { x: number; y: number; z: number };
   ready: boolean;
 }
 
@@ -28,6 +30,7 @@ export interface TestHookSource {
   stepOnce(input: InputState): void;
   radioLines(): AiredLineView[];
   aiStats(): AIStats | null;
+  cameraPosition(): { x: number; y: number; z: number };
 }
 
 /** Install window.__game for Playwright and bots. */
@@ -43,6 +46,7 @@ export function installTestHooks(src: TestHookSource): TestHooks {
     get ai() {
       return src.aiStats();
     },
+    camera: () => src.cameraPosition(),
     ready: true,
   };
   window.__game = hooks;

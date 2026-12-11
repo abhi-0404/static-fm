@@ -9,7 +9,7 @@ export const MAX_OFFERS = 4;
 /** Radius for "ix:N" targets (landmarks use their own radius). */
 const INTERSECTION_RADIUS = 14;
 /** After the last step, how long the player has to finish the extra conditions (smash quota, shaking the cops). */
-const EXTRA_GOAL_GRACE = 150;
+export const EXTRA_GOAL_GRACE = 150;
 /** How long a finished or failed gig stays visible in state.gig for the UI. */
 const RESULT_LINGER = 4;
 const NO_DAMAGE_LIMIT = 0.25;
@@ -62,7 +62,7 @@ export class GigSystem {
     if (!spec || !this.isPlayable(spec)) return false;
     state.offers = state.offers.filter((o) => o.id !== id);
     const car = this.ctx.playerVehicle();
-    state.gig = { spec, stepIndex: 0, stepTime: 0, totalTime: 0, damageAtStart: car?.damage ?? 0, smashed: 0, status: 'active' };
+    state.gig = { spec, stepIndex: 0, stepTime: 0, totalTime: 0, damageAtStart: car?.damage ?? 0, smashed: 0, status: 'active', phase: 'steps', extraTime: 0 };
     this.damageTaken = 0;
     this.trackedCar = car?.id ?? -1;
     this.trackedDamage = car?.damage ?? 0;
@@ -97,8 +97,12 @@ export class GigSystem {
     const step = gig.spec.steps[gig.stepIndex];
     if (step) {
       if (step.timeLimit > 0 && gig.stepTime > step.timeLimit) this.fail('ran out of time');
-    } else if (this.extraGoalsMet(gig)) this.complete(gig);
-    else if (gig.stepTime > EXTRA_GOAL_GRACE) this.fail('ran out of time');
+    } else {
+      gig.phase = 'extra';
+      gig.extraTime = Math.max(0, EXTRA_GOAL_GRACE - gig.stepTime);
+      if (this.extraGoalsMet(gig)) this.complete(gig);
+      else if (gig.stepTime > EXTRA_GOAL_GRACE) this.fail('ran out of time');
+    }
   }
 
   private isPlayable(spec: GigSpec): boolean {
@@ -114,7 +118,9 @@ export class GigSystem {
     if (dist(state.player.pos, target) > targetRadius(state.world, step.at)) return;
     gig.stepIndex++;
     gig.stepTime = 0;
-    events.emit({ type: 'gig_step', t: state.time, gigId: gig.spec.id, step: gig.stepIndex, of: gig.spec.steps.length, label: step.label });
+    // gig_step announces the NEW current step (1-based), so it is only emitted while a next step exists.
+    const next = gig.spec.steps[gig.stepIndex];
+    if (next) events.emit({ type: 'gig_step', t: state.time, gigId: gig.spec.id, step: gig.stepIndex + 1, of: gig.spec.steps.length, label: next.label });
   }
 
   private extraGoalsMet(gig: ActiveGig): boolean {
