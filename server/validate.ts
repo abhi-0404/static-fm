@@ -3,7 +3,7 @@
  * Everything a client sends is bounded in size and type; the server owns the prompts and the personas.
  */
 import { z } from 'zod';
-import { characterById } from '../src/npc/characters';
+import { characterById } from '../src/npc/personas';
 import { BEAT_KINDS, GIG_TYPES, SEGMENT_KINDS, type GigRequest, type NpcRequest, type RadioRequest } from '../src/ai/types';
 
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -58,9 +58,9 @@ export const GigRequestSchema = z.object({
   seed: z.number().int().min(0).max(0xffffffff),
 });
 
+/** There is deliberately no `persona` here: a client may still send one, zod strips it, and the server looks it up by npcId. */
 export const NpcRequestSchema = z.object({
   npcId: short(40).min(1),
-  persona: z.object({ name: short(60), role: short(120), style: short(300), secret: short(300), goal: short(300) }),
   memory: z.array(z.object({ t: finite, text: short(160) })).max(12),
   playerSays: short(200),
   context: z.object({
@@ -110,8 +110,8 @@ export function parseRequestBody(route: Route, bodyText: string): ParseResult {
       if (!r.success) return { ok: false, status: 400, error: 'invalid_request' };
       const known = characterById(r.data.npcId);
       if (!known) return { ok: false, status: 400, error: 'unknown_npc' };
-      // The server owns the personas: a client cannot smuggle its own system prompt through "persona".
-      return { ok: true, value: { route, req: { ...r.data, persona: known.persona } } };
+      // The server owns the personas: any "persona" the client sent was stripped by the schema above.
+      return { ok: true, value: { route, req: { ...r.data, persona: { ...known.persona } } } };
     }
   }
 }
@@ -128,12 +128,13 @@ export function allowedOrigins(setting: string | undefined): string[] {
 }
 
 /**
- * The origin to echo in Access-Control-Allow-Origin, or null when the browser origin is not allowed.
- * Requests with no Origin header (curl, health checks) are not browsers and are let through.
+ * The origin to echo in Access-Control-Allow-Origin, or null when the request must be rejected.
+ * A request with no Origin header (curl, scripts) is rejected unless ALLOWED_ORIGIN is "*": the game is a browser
+ * client and always sends one, so only an explicitly open deployment serves header-less callers.
  */
 export function corsOriginFor(origin: string | null, setting: string | undefined): string | null {
   const list = allowedOrigins(setting);
-  if (!origin) return list.includes('*') ? '*' : '';
   if (list.includes('*')) return '*';
+  if (!origin) return null;
   return list.includes(origin) ? origin : null;
 }

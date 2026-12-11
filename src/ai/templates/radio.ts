@@ -3,7 +3,7 @@ import { Rng } from '../../core/rng';
 import type { RadioFacts, RadioLine, RadioRequest, RadioSegment } from '../types';
 import { AD_ANY, AD_BY_CLASS, AD_NAME } from './radioAd';
 import { CALLER_NAMES, CALLER_SAYS, HOST_TO_CALLER } from './radioCaller';
-import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_REACT, DJ_TAG, HOST_NAME } from './radioDj';
+import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_INTRO_OPEN, DJ_INTRO_TEASE, DJ_REACT, DJ_TAG, HOST_NAME } from './radioDj';
 import { NEWS_FOLLOWUP, NEWS_HEADLINE, NEWS_NAME } from './radioNews';
 import { TRAFFIC_ANY, TRAFFIC_HAZARD, TRAFFIC_NAME } from './radioTraffic';
 import { Picker, fill, type Slots } from './grammar';
@@ -75,6 +75,7 @@ export class RadioGrammar {
 
   private dj(facts: RadioFacts, rng: Rng, slots: Slots): RadioLine[] {
     const kind = topKind(facts) ?? 'idle';
+    if (kind === 'intro') return this.intro(rng, slots);
     const hasBeat = facts.beats.length > 0;
     const pool = hasBeat && !facts.beatData?.[0] ? DJ_GENERIC : DJ_REACT[kind];
     const out = line(HOST_NAME, 'host', this.say(`dj:${hasBeat ? kind : 'idle'}`, pool, rng, slots));
@@ -87,6 +88,14 @@ export class RadioGrammar {
       out.push(...line(HOST_NAME, 'host', this.say('dj:tag', DJ_TAG, rng, slots)));
     }
     return out;
+  }
+
+  /** The session opener: a welcome with the time of day, then a tease aimed at the player. */
+  private intro(rng: Rng, slots: Slots): RadioLine[] {
+    return [
+      ...line(HOST_NAME, 'host', this.say('dj:intro_open', DJ_INTRO_OPEN, rng, slots)),
+      ...line(HOST_NAME, 'host', this.say('dj:intro_tease', DJ_INTRO_TEASE, rng, slots)),
+    ];
   }
 
   private caller(facts: RadioFacts, rng: Rng, slots: Slots): RadioLine[] {

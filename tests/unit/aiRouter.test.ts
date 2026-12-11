@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AIRouter } from '../../src/ai/router';
 import { BudgetSpentError, RemoteProvider, nextUtcMidnight } from '../../src/ai/remote';
-import { BrowserProvider } from '../../src/ai/browser';
+import { WebLlmProvider } from '../../src/ai/browser';
 import { TemplateProvider } from '../../src/ai/templates';
 import { GigSpecSchema, NpcReplySchema, RadioSegmentSchema } from '../../src/ai/types';
 import { facts, fakeProvider, gigReq, gigWorld, npcReq, radioReq } from './aiFakes';
@@ -57,10 +57,10 @@ describe('AIRouter radio fallback', () => {
   });
 
   it('replaces long dashes from a model with hyphens (house style)', async () => {
-    const dashed = { kind: 'dj', lines: [{ speaker: 'Dusty Velour', voice: 'host', text: 'Quiet night — too quiet – right?' }] };
+    const dashed = { kind: 'dj', lines: [{ speaker: 'Dusty Velour', voice: 'host', text: 'Quiet night \u2014 too quiet \u2013 right?' }] };
     const seg = await router(fakeProvider('remote', { radio: async () => dashed })).radio(radioReq());
     expect(seg.source).toBe('remote');
-    expect(seg.lines[0]!.text).not.toMatch(/[–—]/);
+    expect(seg.lines[0]!.text).not.toMatch(/[\u2013\u2014]/);
   });
 
   it('skips unavailable and disabled tiers without calling them', async () => {
@@ -109,8 +109,69 @@ describe('AIRouter radio fallback', () => {
   it('keeps default providers working with no options (template only, no network)', async () => {
     const r = new AIRouter();
     expect((await r.radio(radioReq())).source).toBe('template');
-    expect(new BrowserProvider().available()).toBe(false);
+    expect(new WebLlmProvider().available()).toBe(false);
     expect(new TemplateProvider().available()).toBe(true);
+  });
+});
+
+describe('AIRouter timeouts and cache keys', () => {
+  it('gives the remote tier 4.5 s by default (the Worker spends at most about 3 s) and others 3.5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = (ms: number) => () => new Promise<unknown>((resolve) => setTimeout(() => resolve(goodSegment), ms));
+      const r = new AIRouter({ providers: [fakeProvider('remote', { radio: slow(4300) })] });
+      const pending = r.radio(radioReq());
+      await vi.advanceTimersByTimeAsync(4400);
+      expect((await pending).source).toBe('remote');
+      const r2 = new AIRouter({ providers: [fakeProvider('remote', { radio: slow(4800) })] });
+      const late = r2.radio(radioReq());
+      await vi.advanceTimersByTimeAsync(4600);
+      expect((await late).source).toBe('template');
+      const r3 = new AIRouter({ providers: [fakeProvider('browser', { radio: slow(3700) })] });
+      const browserLate = r3.radio(radioReq());
+      await vi.advanceTimersByTimeAsync(3600);
+      expect((await browserLate).source).toBe('template');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('honours tierTimeoutMs overrides and a per-call maxMs cap', async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = () => new Promise<unknown>((resolve) => setTimeout(() => resolve(goodSegment), 1000));
+      const tight = new AIRouter({ providers: [fakeProvider('remote', { radio: slow })], tierTimeoutMs: { remote: 200 } });
+      const a = tight.radio(radioReq());
+      await vi.advanceTimersByTimeAsync(250);
+      expect((await a).source).toBe('template');
+      const capped = new AIRouter({ providers: [fakeProvider('remote', { radio: slow })] });
+      const b = capped.radio(radioReq(), { maxMs: 300 });
+      await vi.advanceTimersByTimeAsync(350);
+      expect((await b).source).toBe('template');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('caches radio by kind + beats + callbacks, ignoring the seed and recentLines', async () => {
+    const radio = vi.fn(async () => goodSegment);
+    const r = router(fakeProvider('remote', { radio }));
+    const base = { beats: ['the Teal Comet guy hit a wall on Gullwing Ave'], callbacks: ['earlier, a hydrant fell'] };
+    await r.radio(radioReq({ seed: 1, facts: facts({ ...base, recentLines: ['a'] }) }));
+    await r.radio(radioReq({ seed: 2, facts: facts({ ...base, recentLines: ['b', 'c'] }) }));
+    expect(radio).toHaveBeenCalledTimes(1);
+    await r.radio(radioReq({ seed: 1, facts: facts({ ...base, beats: ['something else happened'] }) }));
+    expect(radio).toHaveBeenCalledTimes(2);
+    await r.radio(radioReq({ seed: 1, kind: 'dj', facts: facts({ ...base, callbacks: [] }) }));
+    expect(radio).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not reuse cached answers for filler segments with nothing to talk about', async () => {
+    const radio = vi.fn(async () => goodSegment);
+    const r = router(fakeProvider('remote', { radio }));
+    await r.radio(radioReq({ seed: 1 }));
+    await r.radio(radioReq({ seed: 2 }));
+    expect(radio).toHaveBeenCalledTimes(2);
   });
 });
 

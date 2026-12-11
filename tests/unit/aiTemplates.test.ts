@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AD_ANY, AD_BY_CLASS } from '../../src/ai/templates/radioAd';
 import { CALLER_SAYS, HOST_TO_CALLER } from '../../src/ai/templates/radioCaller';
-import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_REACT, DJ_TAG } from '../../src/ai/templates/radioDj';
+import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_INTRO_OPEN, DJ_INTRO_TEASE, DJ_REACT, DJ_TAG } from '../../src/ai/templates/radioDj';
 import { NEWS_FOLLOWUP, NEWS_HEADLINE } from '../../src/ai/templates/radioNews';
 import { TRAFFIC_ANY, TRAFFIC_HAZARD } from '../../src/ai/templates/radioTraffic';
 import { GIG_TEMPLATES } from '../../src/ai/templates/gigData';
@@ -39,7 +39,7 @@ describe('grammar', () => {
 describe('template content volume', () => {
   it('has at least 250 distinct fragments across the five segment kinds', () => {
     const all = new Set(
-      flat(DJ_REACT, DJ_GENERIC, DJ_CALLBACK, DJ_TAG, DJ_ALSO, CALLER_SAYS, HOST_TO_CALLER, NEWS_HEADLINE, NEWS_FOLLOWUP, AD_ANY, AD_BY_CLASS, TRAFFIC_ANY, TRAFFIC_HAZARD),
+      flat(DJ_REACT, DJ_GENERIC, DJ_CALLBACK, DJ_TAG, DJ_ALSO, DJ_INTRO_OPEN, DJ_INTRO_TEASE, CALLER_SAYS, HOST_TO_CALLER, NEWS_HEADLINE, NEWS_FOLLOWUP, AD_ANY, AD_BY_CLASS, TRAFFIC_ANY, TRAFFIC_HAZARD),
     );
     expect(all.size).toBeGreaterThanOrEqual(250);
   });
@@ -50,8 +50,48 @@ describe('template content volume', () => {
   });
 
   it('never uses em or en dashes anywhere in the content', () => {
-    const text = JSON.stringify([DJ_REACT, CALLER_SAYS, NEWS_HEADLINE, AD_ANY, TRAFFIC_ANY, GIG_TEMPLATES]);
-    expect(text).not.toMatch(/[–—]/);
+    const text = JSON.stringify([DJ_REACT, DJ_INTRO_OPEN, DJ_INTRO_TEASE, CALLER_SAYS, NEWS_HEADLINE, AD_ANY, TRAFFIC_ANY, GIG_TEMPLATES]);
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe('session intro (template tier)', () => {
+  const introReq = (seed: number) =>
+    radioReq({
+      kind: 'dj',
+      seed,
+      facts: facts({
+        timeOfDay: '10:30 PM',
+        beats: ['the Mystery Motorist has just arrived in Port Halcyon and stepped out by the STATIC FM tower'],
+        beatData: [{ kind: 'intro' }],
+      }),
+    });
+
+  it('has several opener and tease variants', () => {
+    expect(DJ_INTRO_OPEN.length).toBeGreaterThanOrEqual(5);
+    expect(DJ_INTRO_TEASE.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('welcomes listeners live from Port Halcyon with the time of day, then teases the player', async () => {
+    const provider = new TemplateProvider();
+    const openers = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const seg = (await provider.radio(introReq(seed))) as { kind: string; lines: { speaker: string; voice: string; text: string }[] };
+      expect(seg.kind).toBe('dj');
+      expect(seg.lines).toHaveLength(2);
+      expect(seg.lines.every((l) => l.voice === 'host' && l.speaker === 'Dusty Velour')).toBe(true);
+      const [open, tease] = seg.lines.map((l) => l.text) as [string, string];
+      expect(open).toMatch(/STATIC FM/);
+      expect(open).toMatch(/88\.8|eighty-eight point eight/i);
+      expect(open).toContain('Port Halcyon');
+      expect(open).toContain('10:30 PM');
+      expect(tease).toMatch(/tower/);
+      expect(tease).toMatch(/feeling about you/);
+      expect(open + tease).not.toMatch(/\{|\}|[\u2013\u2014]/);
+      expect(validateRadio(seg, introReq(seed), 'template').ok).toBe(true);
+      openers.add(open);
+    }
+    expect(openers.size).toBeGreaterThanOrEqual(4);
   });
 });
 

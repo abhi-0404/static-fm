@@ -15,7 +15,7 @@ function setup() {
       return { kind: req.kind, lines: [{ speaker: 'Dusty Velour', voice: 'host', text: `line ${requests.length}` }], source: 'template' };
     }),
   } as unknown as AIRouter;
-  const director = new RadioDirector(sim, ai);
+  const director = new RadioDirector(sim, ai, { intro: false });
   const aired: DirectedSegment[] = [];
   director.onSegment((d) => aired.push(d));
   /** Advance sim time in 0.1 s steps, updating the director, letting promises settle. */
@@ -33,6 +33,60 @@ function setup() {
 
 const bust = (t: number): GameEvent => ({ type: 'chase_ended', t, outcome: 'busted', duration: 31, street: 'Noodle Street' });
 const prop = (t: number, street = 'Gullwing Ave', p: 'hydrant' | 'mailbox' = 'hydrant'): GameEvent => ({ type: 'prop_smashed', t, prop: p, street });
+
+describe('RadioDirector session intro', () => {
+  function withIntro() {
+    const sim = makeSim({ time: 0 });
+    const calls: { req: RadioRequest; opts?: { maxMs?: number } }[] = [];
+    const ai = {
+      radio: vi.fn(async (req: RadioRequest, opts?: { maxMs?: number }): Promise<RadioSegment> => {
+        calls.push({ req, opts });
+        return { kind: req.kind, lines: [{ speaker: 'Dusty Velour', voice: 'host', text: 'Welcome to the station.' }], source: 'template' };
+      }),
+    } as unknown as AIRouter;
+    const director = new RadioDirector(sim, ai);
+    const aired: DirectedSegment[] = [];
+    director.onSegment((d) => aired.push(d));
+    return { sim, director, calls, aired };
+  }
+
+  it('requests a dj segment with an intro beat on the first update, urgent so it is never dropped as stale', async () => {
+    const { director, calls, aired } = withIntro();
+    director.update(0.016);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    const { req, opts } = calls[0]!;
+    expect(req.kind).toBe('dj');
+    expect(req.facts.beatData).toEqual([{ kind: 'intro' }]);
+    expect(req.facts.beats[0]).toContain('Port Halcyon');
+    expect(req.facts.callbacks).toEqual([]);
+    expect(req.facts.timeOfDay).toBe('10:30 PM');
+    expect(opts?.maxMs).toBeLessThanOrEqual(2000);
+    expect(aired).toHaveLength(1);
+    expect(aired[0]).toMatchObject({ urgent: true, salience: 0 });
+  });
+
+  it('happens once; later updates do not repeat it', async () => {
+    const { sim, director, calls } = withIntro();
+    for (let i = 0; i < 50; i++) {
+      sim.state.time += 0.1;
+      director.update(0.1, 1);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(calls.filter((c) => c.req.facts.beatData?.[0]?.kind === 'intro')).toHaveLength(1);
+  });
+
+  it('does not touch the player beats: they remain pending for later segments', async () => {
+    const { sim, director, calls } = withIntro();
+    emit(sim, prop(0.05));
+    director.update(0.016);
+    await Promise.resolve();
+    expect(calls[0]!.req.facts.beats).toHaveLength(1);
+    expect(director.pendingBeats()).toHaveLength(1);
+  });
+});
 
 describe('beat helpers', () => {
   it('scores events by importance', () => {
@@ -53,6 +107,8 @@ describe('beat helpers', () => {
     expect(beatFromEvent({ type: 'big_air', t: 1, airTime: 0.4, street: 'x' })).toBeUndefined();
     expect(beatFromEvent({ type: 'car_taken', t: 1, model: 'm', color: '#fff', street: 's', stolen: false })).toBeUndefined();
     expect(beatFromEvent({ type: 'cash_changed', t: 1, cash: 5, delta: 5, reason: 'x' })).toBeUndefined();
+    // gig_step (fires when a step is completed and a next step exists; step = NEW 1-based index) is a HUD event, not radio material.
+    expect(beatFromEvent({ type: 'gig_step', t: 1, gigId: 'g', step: 2, of: 3, label: 'Next stop' })).toBeUndefined();
   });
 
   it('names colours, aliases and clock times', () => {

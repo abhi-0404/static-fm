@@ -38,7 +38,7 @@ Built for the Ultimate AI Game Hackathon (Starfield Labs, 2026-2027).
 | B: browser | Small in-browser model (planned, opt-in) | Capable GPU |
 | C: template | Our grammar engine: 290+ radio fragments, 19 gig templates, persona NPC lines | Always; this is the fallback |
 
-Every answer from every tier is validated with Zod schemas plus semantic checks. Invalid output falls through to the next tier, and the router never throws. Voices use Kokoro-82M running in the browser (lazy-loaded), with the browser's speech synthesis as a fallback. Subtitles are always shown.
+Every answer from every tier is validated with Zod schemas plus semantic checks. Invalid output falls through to the next tier, and the router never throws. Voices use Kokoro-82M running in the browser inside a Web Worker (lazy-loaded, so frames never hitch), with the browser's speech synthesis as a fallback. Subtitles are always shown.
 
 ### In the pipeline
 See [AI_LEDGER.md](AI_LEDGER.md) for every tool and model and what each one did.

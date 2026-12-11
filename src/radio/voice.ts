@@ -1,8 +1,8 @@
 /** Voice engines for the radio: factory plus the "auto" and "off" behaviours. */
 import type { RadioLine } from '../ai/types';
 import { BrowserVoice } from './voiceBrowser';
-import { KokoroVoice } from './voiceKokoro';
-import { readingTimeMs, type VoiceEngine } from './voiceShared';
+import { sharedKokoroVoice, type KokoroVoice } from './voiceKokoro';
+import { onAbort, readingTimeMs, type VoiceEngine } from './voiceShared';
 
 export type { VoiceEngine } from './voiceShared';
 export { readingTimeMs } from './voiceShared';
@@ -19,10 +19,15 @@ class OffVoice implements VoiceEngine {
     return true;
   }
 
-  speak(line: RadioLine): Promise<void> {
+  speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
     this.stop();
+    if (signal?.aborted) return Promise.resolve();
     return new Promise<void>((resolve) => {
-      this.finish = resolve;
+      const off = onAbort(signal, () => this.stop());
+      this.finish = () => {
+        off();
+        resolve();
+      };
       this.timer = setTimeout(() => this.stop(), readingTimeMs(line.text));
     });
   }
@@ -36,10 +41,11 @@ class OffVoice implements VoiceEngine {
 }
 
 /**
- * Browser voice right away; Kokoro takes over once its model has loaded. If Kokoro cannot load or a line
- * fails to synthesise, that line (and all later ones) still gets spoken by the browser voice.
+ * Browser voice right away; Kokoro takes over once its model has loaded. If a Kokoro line fails or times out,
+ * that line is spoken by the browser voice instead. After three failures in a row Kokoro reports not ready
+ * (see KokoroVoice) and the browser voice is used for the rest of the session.
  */
-class UpgradingVoice implements VoiceEngine {
+export class UpgradingVoice implements VoiceEngine {
   private readonly browser = new BrowserVoice();
   private active: VoiceEngine = this.browser;
 
@@ -55,18 +61,20 @@ class UpgradingVoice implements VoiceEngine {
     return this.browser.ready() || this.kokoro.ready();
   }
 
-  async speak(line: RadioLine): Promise<void> {
+  async speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return;
     this.startLoading();
     if (this.kokoro.ready()) {
       try {
         this.active = this.kokoro;
-        await this.kokoro.speak(line);
+        await this.kokoro.speak(line, signal);
         return;
       } catch {
         this.active = this.browser;
       }
+      if (signal?.aborted) return;
     }
-    await this.browser.speak(line);
+    await this.browser.speak(line, signal);
   }
 
   stop(): void {
@@ -74,8 +82,8 @@ class UpgradingVoice implements VoiceEngine {
     this.kokoro.stop();
   }
 
-  prefetch(lines: RadioLine[]): void {
-    this.kokoro.prefetch(lines);
+  prefetch(lines: RadioLine[], signal?: AbortSignal): void {
+    this.kokoro.prefetch(lines, signal);
   }
 
   private startLoading(): void {
@@ -94,8 +102,8 @@ export function createVoiceEngine(mode: VoiceMode, audioCtx?: AudioContext): Voi
     case 'browser':
       return new BrowserVoice();
     case 'kokoro':
-      return new UpgradingVoice(new KokoroVoice(audioCtx), true);
+      return new UpgradingVoice(sharedKokoroVoice(audioCtx), true);
     case 'auto':
-      return new UpgradingVoice(new KokoroVoice(audioCtx), false);
+      return new UpgradingVoice(sharedKokoroVoice(audioCtx), false);
   }
 }

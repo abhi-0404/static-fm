@@ -158,6 +158,11 @@ export const DJ_REACT: Record<BeatKind, readonly string[]> = {
     'If you are driving, slow down. If you are {name}, slow down and also consider a new hobby.',
     'Weather update: dark, with a chance of {alias}.',
   ],
+  // The session opener is composed from DJ_INTRO_OPEN + DJ_INTRO_TEASE; this pool is only a safety net.
+  intro: [
+    'Welcome to STATIC FM 88.8, live from Port Halcyon. It is {time}, and someone just stepped out by our tower.',
+    'You are on STATIC FM, eighty-eight point eight, live from Port Halcyon. It is {time}. Make yourself at home.',
+  ],
 };
 
 /** A generic reaction when only the beat text is known (no structured data). */
@@ -197,4 +202,23 @@ export const DJ_ALSO: readonly string[] = [
   'Also on the tape: {beat2}. Multitasking, I respect it.',
   'Plus, almost forgot: {beat2}. {Alias} is not here to be boring.',
   'Next item on my list, and it is a long list: {beat2}.',
+];
+
+/** Session opener, first line: the host welcomes listeners and gives the time. Needs only {time}. */
+export const DJ_INTRO_OPEN: readonly string[] = [
+  'Good evening, Port Halcyon, this is Dusty Velour on STATIC FM 88.8, live from Port Halcyon. It is {time}, the night is young and so are the bad decisions.',
+  'Welcome to STATIC FM, eighty-eight point eight, broadcasting live from Port Halcyon. The clock on the tower says {time}, which is prime time for everything you should not do.',
+  'You found STATIC FM 88.8, live from Port Halcyon. I am Dusty Velour, it is {time}, and the city is wide awake and mildly flammable.',
+  'It is {time} in Port Halcyon and you are tuned to STATIC FM 88.8, live from the booth. Dusty Velour here, keeping the night company.',
+  'Hello, listeners, welcome to STATIC FM, eighty-eight point eight, live from Port Halcyon. {Time} on the dial, and not a single responsible decision on the schedule.',
+  'This is Dusty Velour, live from Port Halcyon on STATIC FM 88.8. The time is {time}, the streets are quiet, and that will not last.',
+];
+
+/** Session opener, second line: tease the player, who just appeared by the radio tower. Needs only {alias} or nothing. */
+export const DJ_INTRO_TEASE: readonly string[] = [
+  'And folks, someone just stepped out by our tower. I have a feeling about you. Yes, you. Do not touch that dial.',
+  'Funny thing: somebody just walked out by the STATIC FM tower, looking like trouble with a driving licence. I have a feeling about you, friend.',
+  'Word from the window: someone just stepped out by our tower. I cannot say who. I can say I have a feeling about you.',
+  'Right now, someone is standing by our tower with that look. I have a feeling about you, and my feelings are never wrong, only early.',
+  'Unconfirmed report from the lobby: someone just stepped out by our tower. Call it intuition, I have a feeling about you.',
 ];

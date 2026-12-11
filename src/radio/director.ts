@@ -3,6 +3,7 @@
  * Listens to game events, scores them, folds bursts into one beat ("4 hydrants in 10 s"), keeps older beats
  * for callbacks, and decides WHEN to go on air: big moments interrupt within ~1.5 s, otherwise a filler
  * (ad, traffic, caller, news, chatter) every 35-60 s. It asks the AIRouter for the words; the station plays them.
+ * The very first update airs a short session intro (welcome, time of day, a tease about the player).
  */
 import type { AIRouter } from '../ai/router';
 import type { BeatData, RadioFacts, RadioSegment, SegmentKind } from '../ai/types';
@@ -44,6 +45,13 @@ const SOFT_SALIENCE = 4;
 const SOFT_SPACING_S = 10;
 const SOFT_DELAY_S = 3;
 const MAX_BEATS = 60;
+/** The intro must be on air within about 2 s, so a slow remote tier is cut off early and the template answers. */
+const INTRO_MAX_AI_MS = 1500;
+
+export interface DirectorOptions {
+  /** Air the session intro on the first update (default true). */
+  intro?: boolean;
+}
 
 type Listener = (d: DirectedSegment) => void;
 
@@ -65,8 +73,10 @@ export class RadioDirector {
   private recentLines: string[] = [];
   private lastSpeeding = Number.NEGATIVE_INFINITY;
   private readonly lastLandmark = new Map<string, number>();
+  private introPending: boolean;
 
-  constructor(private readonly sim: SimApi, private readonly ai: AIRouter) {
+  constructor(private readonly sim: SimApi, private readonly ai: AIRouter, opts: DirectorOptions = {}) {
+    this.introPending = opts.intro ?? true;
     this.rng = new Rng(hashString(`radio:${sim.state.world.seed}`));
     this.nextFillerAt = sim.state.time + this.rng.range(6, 12);
     this.offEvents = sim.events.onAny((e) => this.onEvent(e));
@@ -104,6 +114,11 @@ export class RadioDirector {
   update(_dt: number, queueDepth = 0): void {
     const now = this.sim.state.time;
     if (this.inflight) return;
+    if (this.introPending) {
+      this.introPending = false;
+      this.request('dj', true, true);
+      return;
+    }
     if (this.urgentAt !== null) {
       if (now < this.urgentAt) return;
       this.urgentAt = null;
@@ -216,10 +231,17 @@ export class RadioDirector {
     return 'dj';
   }
 
-  private request(kind: SegmentKind, urgent: boolean): void {
+  private request(kind: SegmentKind, urgent: boolean, intro = false): void {
     const now = this.sim.state.time;
-    const included = this.pendingBeats().slice(0, 3);
+    const included = intro ? [] : this.pendingBeats().slice(0, 3);
     const facts = this.buildFacts(included, now);
+    if (intro) {
+      // The opener is not about anything the player did: it carries a single "intro" beat and no callbacks.
+      const data: BeatData = { kind: 'intro' };
+      facts.beats = [phrase(data, this.alias)];
+      facts.beatData = [data];
+      facts.callbacks = [];
+    }
     const narrates = kind === 'dj' || kind === 'news';
     for (const b of narrates ? included : included.slice(0, 1)) b.used = true;
     this.lastRequestAt = now;
@@ -229,7 +251,7 @@ export class RadioDirector {
     const seed = hashString(`${this.sim.state.world.seed}:${++this.requestCount}`);
     const salience = included[0]?.salience ?? 0;
     this.ai
-      .radio({ kind, facts, seed })
+      .radio({ kind, facts, seed }, intro ? { maxMs: INTRO_MAX_AI_MS } : undefined)
       .then((segment) => {
         for (const cb of this.listeners) cb({ segment, salience, urgent, createdAt: now });
       })

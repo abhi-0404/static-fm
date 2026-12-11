@@ -30,18 +30,33 @@ const RADIO_ROLES: Record<SegmentKind, string> = {
   traffic: 'Segment "traffic": 1 or 2 lines by traffic reporter Skip Tanaka (speaker "Skip Tanaka, Traffic", voice "news"): a traffic report that uses the real street and the real beats as hazards.',
 };
 
+/** Extra instruction for the session opener (a "dj" request whose first beat is the "intro" beat). */
+const INTRO_ROLE = [
+  'THIS IS THE SESSION INTRO, the first thing listeners hear. Write exactly 2 lines, both spoken by the host Dusty Velour (voice "host").',
+  'Line 1: welcome listeners to STATIC FM 88.8 "live from Port Halcyon" and mention the time of day (use timeOfDay).',
+  'Line 2: tease the player: someone just stepped out by our tower, and the host has a feeling about them. Nothing has happened yet, so do not invent events.',
+].join('\n');
+
+/** True for the session-opener request: kind "dj" with an "intro" beat first. */
+export function isIntroRequest(req: RadioRequest): boolean {
+  return req.kind === 'dj' && req.facts.beatData?.[0]?.kind === 'intro';
+}
+
 /** Prompt for a radio segment. */
 export function buildRadioPrompt(req: RadioRequest): Prompt {
   const f = req.facts;
+  const intro = isIntroRequest(req);
   const system = [
     `You write the on-air script for STATIC FM 88.8, the radio station of ${WORLD}. The station narrates what the player ACTUALLY just did.`,
     RADIO_ROLES[req.kind],
+    ...(intro ? [INTRO_ROLE] : []),
     `JSON shape: {"kind":"${req.kind}","lines":[{"speaker":"<name>","voice":"host|caller|news|ad","text":"<line>"}]}`,
     'Refer to the player by playerAlias. Do not repeat anything in recentLines.',
     CONTENT_RULES,
   ].join('\n');
   const user = JSON.stringify({
     segment: req.kind,
+    ...(intro ? { context: 'intro' } : {}),
     playerAlias: f.playerAlias,
     topBeats: f.beats,
     olderBeats: f.callbacks,

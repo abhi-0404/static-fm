@@ -23,6 +23,7 @@ const CLASS_OF: Record<BeatKind, BeatClass> = {
   landmark: 'misc',
   district: 'misc',
   idle: 'misc',
+  intro: 'misc',
 };
 
 export function beatClass(kind: BeatKind): BeatClass {

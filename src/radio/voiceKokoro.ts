@@ -1,12 +1,15 @@
 /**
- * Voice engine on Kokoro-82M (kokoro-js), loaded lazily the first time it is needed.
- * Audio goes through Web Audio with a "cheap radio" chain: band-limit, squash, make up gain.
+ * Voice engine on Kokoro-82M (kokoro-js). The model lives in a dedicated Web Worker (kokoro.worker.ts) so
+ * synthesis never blocks a frame; this class only turns the returned PCM into Web Audio playback through a
+ * "cheap radio" chain: band-limit, squash, make up gain.
+ *
+ * There is exactly one KokoroVoice (and therefore one worker and one model) per page: use sharedKokoroVoice().
+ * Three failures in a row (timeouts included) switch Kokoro off for the rest of the session.
  */
 import { hashString } from '../core/rng';
 import type { RadioLine } from '../ai/types';
-import { readingTimeMs, type VoiceEngine } from './voiceShared';
-
-const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+import { KokoroClient, SynthAbortError, synthTimeoutMs, type SynthResult, type WorkerLike } from './kokoroClient';
+import { onAbort, readingTimeMs, type VoiceEngine } from './voiceShared';
 
 /** One place to change who sounds like what. Callers rotate by name so the same caller keeps the same voice. */
 export const KOKORO_VOICES: Record<RadioLine['voice'], { voices: string[]; speed: number }> = {
@@ -22,46 +25,64 @@ export function kokoroVoiceFor(line: RadioLine): { voice: string; speed: number 
   return { voice: entry.voices[hashString(line.speaker) % entry.voices.length]!, speed: entry.speed };
 }
 
-interface Tts {
-  generate(text: string, opts: { voice: never; speed: number }): Promise<{ audio: Float32Array; sampling_rate: number }>;
-}
-
 const CACHE_LIMIT = 10;
+/** After this many failed lines in a row Kokoro stays off for the session and the browser voice takes over. */
+export const MAX_CONSECUTIVE_FAILURES = 3;
+
+const isAbort = (err: unknown): boolean => err instanceof SynthAbortError || (err instanceof Error && err.name === 'AbortError');
 
 export class KokoroVoice implements VoiceEngine {
   readonly name = 'kokoro';
-  private tts: Tts | undefined;
-  private loading: Promise<boolean> | undefined;
   private ctx: AudioContext | undefined;
   private input: AudioNode | undefined;
   private source: AudioBufferSourceNode | null = null;
   private finishCurrent: (() => void) | null = null;
-  private readonly cache = new Map<string, Promise<AudioBuffer | null>>();
-  private synthChain: Promise<unknown> = Promise.resolve();
+  private readonly cache = new Map<string, Promise<AudioBuffer>>();
+  private failures = 0;
 
-  constructor(ctx?: AudioContext) {
+  constructor(ctx?: AudioContext, private readonly client: KokoroClient = sharedClient()) {
     this.ctx = ctx;
   }
 
+  /** True when the model is loaded and has not failed three lines in a row. */
   ready(): boolean {
-    return this.tts !== undefined;
+    return this.client.ready() && this.failures < MAX_CONSECUTIVE_FAILURES;
   }
 
-  /** Download and initialise the model once. Resolves false (never rejects) if it cannot run here. */
+  /** Start the worker and the model download once. Resolves false (never rejects) if it cannot run here. */
   load(): Promise<boolean> {
-    this.loading ??= this.doLoad();
-    return this.loading;
+    return this.client.load();
   }
 
-  prefetch(lines: RadioLine[]): void {
+  /** Use this audio context unless one is already running (the shared voice outlives settings changes). */
+  adoptContext(ctx: AudioContext | undefined): void {
+    if (!ctx || (this.ctx && this.ctx.state !== 'closed')) return;
+    this.ctx = ctx;
+    this.input = undefined;
+  }
+
+  prefetch(lines: RadioLine[], signal?: AbortSignal): void {
     if (!this.ready()) return;
-    for (const l of lines) void this.synth(l);
+    for (const l of lines) this.buffer(l, signal).catch(() => undefined);
   }
 
-  async speak(line: RadioLine): Promise<void> {
-    const buffer = await this.synth(line);
-    if (!buffer) throw new Error('kokoro could not synthesise this line');
-    await this.play(buffer, line.text);
+  /**
+   * Synthesise and play one line. Rejects when synthesis fails or times out (the caller falls back to the browser
+   * voice for this line); resolves quietly when `signal` aborts, before or after synthesis.
+   */
+  async speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return;
+    let buffer: AudioBuffer;
+    try {
+      buffer = await this.bufferWithRetry(line, signal);
+    } catch (err) {
+      if (signal?.aborted) return;
+      this.failures++;
+      throw err;
+    }
+    this.failures = 0;
+    if (signal?.aborted) return;
+    await this.play(buffer, line.text, signal);
   }
 
   stop(): void {
@@ -73,46 +94,63 @@ export class KokoroVoice implements VoiceEngine {
     this.finishCurrent?.();
   }
 
-  private async doLoad(): Promise<boolean> {
+  /** A prefetch started for a skipped segment can be cancelled under a live caller: ask again once. */
+  private async bufferWithRetry(line: RadioLine, signal?: AbortSignal): Promise<AudioBuffer> {
     try {
-      if (typeof WebAssembly === 'undefined') return false;
-      const { KokoroTTS } = await import('kokoro-js');
-      this.tts = (await KokoroTTS.from_pretrained(MODEL_ID, { dtype: 'q8', device: 'wasm' })) as unknown as Tts;
-      return true;
+      return await this.buffer(line, signal);
     } catch (err) {
-      console.warn('[voice] kokoro unavailable, staying on browser voice', err);
-      return false;
+      if (isAbort(err) && !signal?.aborted) return this.buffer(line, signal);
+      throw err;
     }
   }
 
-  private synth(line: RadioLine): Promise<AudioBuffer | null> {
+  private buffer(line: RadioLine, signal?: AbortSignal): Promise<AudioBuffer> {
     const { voice, speed } = kokoroVoiceFor(line);
     const key = `${voice}|${line.text}`;
-    const cached = this.cache.get(key);
-    if (cached) return cached;
-    const job = this.synthChain.then(() => this.generate(line.text, voice, speed));
-    this.synthChain = job.catch(() => null);
-    this.cache.set(key, job);
-    if (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value as string);
-    return job;
+    let job = this.cache.get(key);
+    if (!job) {
+      const created: Promise<AudioBuffer> = this.client
+        .synth(line.text, voice, speed, { signal, timeoutMs: synthTimeoutMs(line.text) })
+        .then((r) => this.toBuffer(r));
+      job = created;
+      this.cache.set(key, created);
+      // A failed or cancelled job must not stay cached, or the next attempt would get the same rejection.
+      created.catch(() => {
+        if (this.cache.get(key) === created) this.cache.delete(key);
+      });
+      if (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value as string);
+    }
+    return signal ? this.raceAbort(job, signal) : job;
   }
 
-  private async generate(text: string, voice: string, speed: number): Promise<AudioBuffer | null> {
-    if (!this.tts) return null;
-    try {
-      const raw = await this.tts.generate(text, { voice: voice as never, speed });
-      const ctx = this.context();
-      const buffer = ctx.createBuffer(1, raw.audio.length, raw.sampling_rate);
-      buffer.copyToChannel(new Float32Array(raw.audio), 0);
-      return buffer;
-    } catch (err) {
-      console.warn('[voice] kokoro synthesis failed', err);
-      return null;
-    }
+  /** Let one caller stop waiting for a shared job without cancelling the job for everyone. */
+  private raceAbort<T>(job: Promise<T>, signal: AbortSignal): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const off = onAbort(signal, () => reject(new SynthAbortError()));
+      job.then(
+        (v) => {
+          off();
+          resolve(v);
+        },
+        (e: unknown) => {
+          off();
+          reject(e);
+        },
+      );
+    });
+  }
+
+  private toBuffer(r: SynthResult): AudioBuffer {
+    const buffer = this.context().createBuffer(1, r.audio.length, r.sampleRate);
+    buffer.copyToChannel(r.audio as Float32Array<ArrayBuffer>, 0);
+    return buffer;
   }
 
   private context(): AudioContext {
-    if (!this.ctx) this.ctx = new AudioContext();
+    if (!this.ctx || this.ctx.state === 'closed') {
+      this.ctx = new AudioContext();
+      this.input = undefined;
+    }
     if (!this.input) this.input = this.buildChain(this.ctx);
     return this.ctx;
   }
@@ -134,11 +172,12 @@ export class KokoroVoice implements VoiceEngine {
     return hp;
   }
 
-  private play(buffer: AudioBuffer, text: string): Promise<void> {
+  private play(buffer: AudioBuffer, text: string, signal?: AbortSignal): Promise<void> {
     const ctx = this.context();
     void ctx.resume();
     this.stop();
     return new Promise<void>((resolve) => {
+      if (signal?.aborted) return resolve();
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(this.input!);
@@ -147,6 +186,7 @@ export class KokoroVoice implements VoiceEngine {
         if (done) return;
         done = true;
         clearTimeout(safety);
+        offAbort();
         if (this.source === src) this.source = null;
         if (this.finishCurrent === finish) this.finishCurrent = null;
         resolve();
@@ -155,7 +195,41 @@ export class KokoroVoice implements VoiceEngine {
       src.onended = finish;
       this.source = src;
       this.finishCurrent = finish;
+      const offAbort = onAbort(signal, () => {
+        try {
+          src.stop();
+        } catch {
+          // not started yet or already stopped
+        }
+        finish();
+      });
       src.start();
     });
   }
+}
+
+// ---------- the one shared worker and voice ----------
+
+/** Creates the module worker. Vite bundles the file referenced by this exact `new Worker(new URL(...))` form. */
+function createKokoroWorker(): WorkerLike {
+  if (typeof Worker === 'undefined') throw new Error('Web Workers are not available');
+  return new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+}
+
+let client: KokoroClient | undefined;
+let shared: KokoroVoice | undefined;
+
+function sharedClient(): KokoroClient {
+  client ??= new KokoroClient(createKokoroWorker);
+  return client;
+}
+
+/**
+ * The single page-wide KokoroVoice. Every voice-mode switch reuses it, so the model is loaded at most once
+ * (changing the voice setting can never load a second copy).
+ */
+export function sharedKokoroVoice(ctx?: AudioContext): KokoroVoice {
+  shared ??= new KokoroVoice(ctx, sharedClient());
+  shared.adoptContext(ctx);
+  return shared;
 }

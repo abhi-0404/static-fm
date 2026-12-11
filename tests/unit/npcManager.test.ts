@@ -27,7 +27,7 @@ describe('characters', () => {
       expect(c.quickReplies).toHaveLength(3);
       for (const f of ['name', 'role', 'style', 'secret', 'goal'] as const) expect(c.persona[f].length).toBeGreaterThan(5);
     }
-    expect(JSON.stringify(NPC_CHARACTERS)).not.toMatch(/[–—]/);
+    expect(JSON.stringify(NPC_CHARACTERS)).not.toMatch(/[\u2013\u2014]/);
   });
 });
 

@@ -37,6 +37,6 @@ ALLOWED_ORIGIN = "http://localhost:5173"
 MODELS = "@cf/google/gemma-4-26b-a4b-it,@cf/ibm-granite/granite-4.0-h-micro,@cf/meta/llama-3.1-8b-instruct-fast"
 # Hard cap on model calls per UTC day, across everyone. When it is reached clients fall back to offline templates.
 DAILY_CALL_CAP = "3000"
-SESSION_PER_MINUTE = "8"
+SESSION_PER_MINUTE = "20"
 SESSION_PER_DAY = "120"
 IP_PER_DAY = "400"

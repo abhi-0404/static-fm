@@ -1,7 +1,7 @@
 /** Voice engine on the browser's built-in speechSynthesis. Zero download, mediocre but instant. */
 import { hashString } from '../core/rng';
 import type { RadioLine } from '../ai/types';
-import { readingTimeMs, type VoiceEngine } from './voiceShared';
+import { onAbort, readingTimeMs, type VoiceEngine } from './voiceShared';
 
 interface Prosody {
   pitch: number;
@@ -48,8 +48,8 @@ export class BrowserVoice implements VoiceEngine {
     return typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
   }
 
-  speak(line: RadioLine): Promise<void> {
-    if (!this.ready()) return Promise.resolve();
+  speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
+    if (!this.ready() || signal?.aborted) return Promise.resolve();
     this.stop();
     return new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(line.text);
@@ -63,6 +63,7 @@ export class BrowserVoice implements VoiceEngine {
         if (done) return;
         done = true;
         clearTimeout(safety);
+        offAbort();
         if (this.finishCurrent === finish) this.finishCurrent = null;
         resolve();
       };
@@ -71,6 +72,10 @@ export class BrowserVoice implements VoiceEngine {
       u.onend = finish;
       u.onerror = finish;
       this.finishCurrent = finish;
+      const offAbort = onAbort(signal, () => {
+        speechSynthesis.cancel();
+        finish();
+      });
       speechSynthesis.speak(u);
     });
   }

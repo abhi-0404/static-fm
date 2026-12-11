@@ -38,6 +38,8 @@ export const BASE_SALIENCE: Record<BeatKind, number> = {
   near_miss: 2,
   district: 2,
   idle: 0,
+  /** The session opener: aired by the station itself on start, not scored from an event. */
+  intro: 0,
 };
 
 const KMH = 3.6;
@@ -135,6 +137,8 @@ export function phrase(d: BeatData, alias: string): string {
       return `${alias} reached ${d.heat} stars of police heat${on}`;
     case 'idle':
       return `${alias} is cruising ${d.street ?? 'around town'}`;
+    case 'intro':
+      return `${alias} has just arrived in Port Halcyon and stepped out by the STATIC FM tower`;
   }
 }
 

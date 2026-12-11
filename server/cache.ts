@@ -1,4 +1,5 @@
 /** Response cache keyed by a hash of the request. KV when bound, otherwise the Cache API, otherwise none. */
+import { radioCacheKey } from '../src/ai/cacheKey';
 import type { Env } from './env';
 import type { ParsedRequest } from './validate';
 
@@ -11,10 +12,12 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 /**
- * Cache key for a request. The seed is folded to 3 buckets: identical situations reuse an answer,
- * but not forever the same one (radio would get repetitive).
+ * Cache key for a request. Radio: kind + beats + callbacks (see radioCacheKey; filler segments with no beats are
+ * folded into 3 seed buckets so they do not repeat forever). Gig and NPC: the whole request with the seed folded
+ * to 3 buckets, so identical situations reuse an answer but not forever the same one.
  */
 export function cacheKeyText(parsed: ParsedRequest): string {
+  if (parsed.route === 'radio') return radioCacheKey(parsed.req, 3);
   const { seed, ...rest } = parsed.req;
   return JSON.stringify([parsed.route, rest, seed % 3]);
 }

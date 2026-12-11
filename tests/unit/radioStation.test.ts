@@ -16,7 +16,9 @@ class FakeVoice implements VoiceEngine {
   stops = 0;
   private resolveCurrent: (() => void) | null = null;
   ready = () => true;
-  speak(line: RadioLine): Promise<void> {
+  signals: (AbortSignal | undefined)[] = [];
+  speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
+    this.signals.push(signal);
     this.spoken.push(line.text);
     this.maxActive = Math.max(this.maxActive, ++this.active);
     return new Promise<void>((resolve) => {
@@ -37,6 +39,34 @@ class FakeVoice implements VoiceEngine {
   }
 }
 
+/** Models a real engine: synthesis takes a while, then the line plays. Records what actually started playing. */
+class SynthVoice implements VoiceEngine {
+  readonly name = 'synth';
+  played: string[] = [];
+  stops = 0;
+  private cancelPlay: (() => void) | null = null;
+  ready = () => true;
+  speak(line: RadioLine, signal?: AbortSignal): Promise<void> {
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        if (signal?.aborted) return resolve(); // the check every real engine must do after synthesis
+        this.played.push(line.text);
+        const t = setTimeout(done, 1000);
+        function done(): void {
+          clearTimeout(t);
+          resolve();
+        }
+        this.cancelPlay = done;
+        signal?.addEventListener('abort', done, { once: true });
+      }, 700);
+    });
+  }
+  stop(): void {
+    this.stops++;
+    this.cancelPlay?.();
+  }
+}
+
 const segment = (text: string, kind: RadioSegment['kind'] = 'dj'): RadioSegment => ({
   kind,
   lines: [
@@ -46,13 +76,13 @@ const segment = (text: string, kind: RadioSegment['kind'] = 'dj'): RadioSegment 
   source: 'template',
 });
 
-function setup() {
+function setup(opts: { intro?: boolean; voice?: VoiceEngine } = {}) {
   const sim = makeSim();
   const ai = {
     radio: vi.fn(async (req: RadioRequest) => segment(`ai ${req.kind}`, req.kind)),
   } as unknown as AIRouter;
   const voice = new FakeVoice();
-  const station = new RadioStation(sim, ai, voice);
+  const station = new RadioStation(sim, ai, opts.voice ?? voice, { intro: opts.intro ?? false });
   const lines: AiredLine[] = [];
   station.onLine((l) => lines.push(l));
   /** Push a ready-made segment into the station queue. */
@@ -178,6 +208,139 @@ describe('RadioStation', () => {
     expect(voice.spoken.length).toBeGreaterThan(0);
     expect(segments.length).toBeGreaterThan(0);
     expect(station.playerAlias).toBe('the Mystery Motorist');
+  });
+});
+
+describe('RadioStation cancellation', () => {
+  it('passes an AbortSignal to the voice and aborts it on skip()', async () => {
+    const { station, voice, inject, advance } = setup();
+    inject({ segment: segment('A') });
+    await advance(300);
+    const signal = voice.signals[0]!;
+    expect(signal).toBeDefined();
+    expect(signal.aborted).toBe(false);
+    station.skip();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('a line still being synthesised when skip() is called never plays', async () => {
+    const voice = new SynthVoice();
+    const { station, inject, advance } = setup({ voice });
+    inject({ segment: segment('A') });
+    inject({ segment: segment('B') });
+    await advance(300); // A one is "synthesising"
+    station.skip();
+    await advance(4000);
+    expect(voice.played).not.toContain('A one');
+    expect(voice.played).not.toContain('A two');
+    expect(voice.played).toContain('B one');
+  });
+
+  it('setVoice() and setEnabled(false) abort the current line too', async () => {
+    const a = new SynthVoice();
+    const { station, inject, advance } = setup({ voice: a });
+    inject({ segment: segment('A') });
+    await advance(300);
+    station.setVoice(new SynthVoice());
+    await advance(3000);
+    expect(a.played).toEqual([]);
+    expect(a.stops).toBe(1);
+
+    const b = new SynthVoice();
+    const s2 = setup({ voice: b });
+    s2.inject({ segment: segment('C') });
+    await s2.advance(300);
+    s2.station.setEnabled(false);
+    await s2.advance(3000);
+    expect(b.played).toEqual([]);
+  });
+});
+
+describe('RadioStation pause', () => {
+  it('setPaused(true) stops the current line immediately and nothing new airs until resume', async () => {
+    const { station, voice, inject, advance } = setup();
+    inject({ segment: segment('A') });
+    inject({ segment: segment('B') });
+    await advance(300);
+    expect(voice.spoken).toEqual(['A one']);
+    const stopsBefore = voice.stops;
+    station.setPaused(true);
+    expect(voice.stops).toBeGreaterThan(stopsBefore);
+    expect(station.isPaused).toBe(true);
+    await advance(10_000);
+    expect(voice.spoken).toEqual(['A one']);
+    expect(station.ducking).toBe(0);
+  });
+
+  it('holds segments that arrive while paused and airs them after resume', async () => {
+    const { station, voice, inject, advance } = setup();
+    station.setPaused(true);
+    inject({ segment: segment('LATE') });
+    await advance(3000);
+    expect(voice.spoken).toEqual([]);
+    station.setPaused(false);
+    await advance(3000);
+    expect(voice.spoken).toContain('LATE one');
+  });
+
+  it('re-airs the interrupted line after resume when its salience was high', async () => {
+    const { station, voice, inject, advance, lines } = setup();
+    inject({ segment: segment('BIG'), salience: 9, urgent: true });
+    inject({ segment: segment('NEXT') });
+    await advance(1500); // BIG one done, BIG two speaking
+    expect(voice.spoken).toEqual(['BIG one', 'BIG two']);
+    station.setPaused(true);
+    await advance(2000);
+    station.setPaused(false);
+    await advance(8000);
+    expect(voice.spoken.slice(0, 5)).toEqual(['BIG one', 'BIG two', 'BIG two', 'NEXT one', 'NEXT two']);
+    expect(lines.filter((l) => l.text === 'BIG one')).toHaveLength(1);
+  });
+
+  it('drops the interrupted line after resume when its salience was low, and continues with the next one', async () => {
+    const { station, voice, inject, advance } = setup();
+    inject({ segment: segment('QUIET'), salience: 2 });
+    inject({ segment: segment('NEXT') });
+    await advance(1500);
+    station.setPaused(true);
+    station.setPaused(false);
+    await advance(8000);
+    expect(voice.spoken.slice(0, 4)).toEqual(['QUIET one', 'QUIET two', 'NEXT one', 'NEXT two']);
+  });
+
+  it('a skip() while paused discards the interrupted segment', async () => {
+    const { station, voice, inject, advance } = setup();
+    inject({ segment: segment('BIG'), salience: 9, urgent: true });
+    await advance(300);
+    station.setPaused(true);
+    station.skip();
+    station.setPaused(false);
+    await advance(5000);
+    expect(voice.spoken).toEqual(['BIG one']);
+  });
+});
+
+describe('RadioStation session intro', () => {
+  it('airs a welcome on the very first update, within 2 s, aimed at the player', async () => {
+    const { ai, voice, station, advance, lines } = setup({ intro: true });
+    const segs: string[] = [];
+    station.onSegment((s) => segs.push(s.kind));
+    await advance(2000);
+    expect(ai.radio).toHaveBeenCalled();
+    const req = (ai.radio as unknown as { mock: { calls: [RadioRequest, { maxMs?: number }?][] } }).mock.calls[0]!;
+    expect(req[0].kind).toBe('dj');
+    expect(req[0].facts.beatData?.[0]?.kind).toBe('intro');
+    expect(req[1]?.maxMs).toBeLessThanOrEqual(2000);
+    expect(segs).toEqual(['dj']);
+    expect(voice.spoken.length).toBeGreaterThan(0);
+    expect(lines[0]!.segment).toBe('dj');
+  });
+
+  it('is aired only once per station', async () => {
+    const { ai, advance } = setup({ intro: true });
+    await advance(5000);
+    const intros = (ai.radio as unknown as { mock: { calls: [RadioRequest][] } }).mock.calls.filter(([r]) => r.facts.beatData?.[0]?.kind === 'intro');
+    expect(intros).toHaveLength(1);
   });
 });
 

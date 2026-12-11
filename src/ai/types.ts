@@ -15,7 +15,7 @@ export type SegmentKind = (typeof SEGMENT_KINDS)[number];
 export const BEAT_KINDS = [
   'busted', 'escaped', 'crash_cop', 'crash_car', 'crash_building', 'crash_wall', 'big_air', 'props',
   'near_miss', 'speeding', 'car_stolen', 'landmark', 'district', 'gig_done', 'gig_failed', 'gig_started',
-  'heat_up', 'idle',
+  'heat_up', 'idle', 'intro',
 ] as const;
 export type BeatKind = (typeof BEAT_KINDS)[number];
 

@@ -21,7 +21,7 @@ const fail = (reason: string): { ok: false; reason: string } => ({ ok: false, re
 
 /** Minimal blocklist: crude profanity stems and names the game must never mention (originality rule). */
 const BLOCKED = /\b(fuck\w*|shit\w*|bitch\w*|cunt|nigg\w*|fagg?ot\w*|retard\w*|rape\w*|nazi\w*|gta|grand theft|rockstar|vice city|los santos|liberty city|openai|chatgpt|anthropic)\b/i;
-const DASHES = /[–—]/g;
+const DASHES = /[\u2013\u2014]/g;
 
 /** True when the text passes the content filter. */
 export function isCleanText(text: string): boolean {

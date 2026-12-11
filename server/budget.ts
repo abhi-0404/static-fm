@@ -25,11 +25,11 @@ const int = (v: string | undefined, fallback: number): number => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 };
 
-/** Limits from env vars: DAILY_CALL_CAP (3000), SESSION_PER_MINUTE (8), SESSION_PER_DAY (120), IP_PER_DAY (400). */
+/** Limits from env vars: DAILY_CALL_CAP (3000), SESSION_PER_MINUTE (20), SESSION_PER_DAY (120), IP_PER_DAY (400). */
 export function parseLimits(env: Pick<Env, 'DAILY_CALL_CAP' | 'SESSION_PER_MINUTE' | 'SESSION_PER_DAY' | 'IP_PER_DAY'>): Limits {
   return {
     dailyCap: int(env.DAILY_CALL_CAP, 3000),
-    sessionPerMinute: int(env.SESSION_PER_MINUTE, 8),
+    sessionPerMinute: int(env.SESSION_PER_MINUTE, 20),
     sessionPerDay: int(env.SESSION_PER_DAY, 120),
     ipPerDay: int(env.IP_PER_DAY, 400),
   };

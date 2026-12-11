@@ -38,9 +38,11 @@ Optional: create a KV namespace for the response cache (`wrangler kv namespace c
 ## Spend protection
 
 - Global counter in a SQLite Durable Object: `DAILY_CALL_CAP` model calls per UTC day (default 3000). When it is reached, or Workers AI answers error 3036, every client gets `budget_spent` and switches to templates until midnight UTC.
-- Per session: 8 calls a minute and 120 a day (`SESSION_PER_MINUTE`, `SESSION_PER_DAY`), and 400 a day per hashed IP (`IP_PER_DAY`). Session ids are client generated, so the IP limit and the global cap are the real backstops.
-- Cache hits cost nothing and are not counted. The cache key is a hash of the request (seed folded to 3 buckets).
-- `max_tokens` is clamped server side. Personas are fixed on the server by `npcId`, so a client cannot send its own system prompt.
+- Per session: 20 calls a minute and 120 a day (`SESSION_PER_MINUTE`, `SESSION_PER_DAY`), and 400 a day per hashed IP (`IP_PER_DAY`). Session ids are client generated, so the IP limit and the global cap are the real backstops.
+- Cache hits cost nothing and are not counted. The cache key for radio is kind + beats + callbacks (no seed, no recent lines); for gigs and NPCs it is a hash of the request with the seed folded to 3 buckets.
+- `max_tokens` is clamped server side. Personas live in `src/npc/personas.ts` and are looked up on the server by `npcId` (unknown ids get a 400, any `persona` a client sends is ignored), so a client cannot send its own system prompt.
+- Total model time budget per request is about 3 s across the fallback list: later models are not tried once it is spent.
+- Requests with no `Origin` header are rejected (403) unless `ALLOWED_ORIGIN` is `*`.
 - Models are tried in order from `MODELS`. A deprecated or unavailable model (5028, 5035, 404) just moves to the next one.
 
 ## Files

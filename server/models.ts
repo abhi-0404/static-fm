@@ -38,9 +38,36 @@ export function payloadOf(result: unknown): unknown {
 
 export type ModelOutcome<T> = { ok: true; value: T; model: string } | { ok: false; error: 'budget_spent' | 'ai_unavailable' };
 
-/** Try each model in order until one produces an answer that `accept` approves. */
-export async function runWithFallback<T>(env: Env, prompt: Prompt, accept: (raw: unknown) => Checked<T>): Promise<ModelOutcome<T>> {
+/** Total wall-clock time one request may spend across all model attempts. The client gives up at 4.5 s. */
+export const MODEL_BUDGET_MS = 3000;
+
+class BudgetTimeout extends Error {}
+
+/** Resolve with `p`, or reject once `ms` have passed (the model call itself cannot be cancelled, its result is dropped). */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new BudgetTimeout()), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Try each model in order until one produces an answer that `accept` approves. The whole loop shares one time
+ * budget (default MODEL_BUDGET_MS): an attempt is raced against what is left, and once it is spent the remaining
+ * models are skipped, so a slow first model cannot push the reply past the client's own timeout.
+ */
+export async function runWithFallback<T>(
+  env: Env,
+  prompt: Prompt,
+  accept: (raw: unknown) => Checked<T>,
+  budgetMs = MODEL_BUDGET_MS,
+  now: () => number = Date.now,
+): Promise<ModelOutcome<T>> {
+  const started = now();
   for (const model of parseModels(env.MODELS)) {
+    const left = budgetMs - (now() - started);
+    if (left <= 0) break;
     try {
       const input: Record<string, unknown> = {
         messages: [
@@ -51,9 +78,10 @@ export async function runWithFallback<T>(env: Env, prompt: Prompt, accept: (raw:
         temperature: prompt.temperature,
       };
       if (supportsJsonMode(model, env.JSON_MODE_MODELS)) input.response_format = { type: 'json_object' };
-      const checked = accept(payloadOf(await env.AI.run(model, input)));
+      const checked = accept(payloadOf(await within(Promise.resolve(env.AI.run(model, input)), left)));
       if (checked.ok) return { ok: true, value: checked.value, model };
     } catch (err) {
+      if (err instanceof BudgetTimeout) break;
       if (isBudgetError(err)) return { ok: false, error: 'budget_spent' };
     }
   }

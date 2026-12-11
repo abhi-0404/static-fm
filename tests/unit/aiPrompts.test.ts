@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGigPrompt, buildNpcPrompt, buildRadioPrompt, extractJson } from '../../src/ai/prompts';
+import { buildGigPrompt, buildNpcPrompt, buildRadioPrompt, extractJson, isIntroRequest } from '../../src/ai/prompts';
 import { SEGMENT_KINDS } from '../../src/ai/types';
 import { facts, gigReq, npcReq, radioReq } from './aiFakes';
 
@@ -41,8 +41,29 @@ describe('extractJson', () => {
   });
 });
 
+describe('radio intro prompt', () => {
+  const introFacts = () => facts({ timeOfDay: '10:30 PM', beats: ['the Teal Comet guy has just arrived in Port Halcyon'], beatData: [{ kind: 'intro' }] });
+
+  it('adds the session intro instructions and context for a dj request with an intro beat', () => {
+    const p = buildRadioPrompt(radioReq({ kind: 'dj', facts: introFacts() }));
+    expect(p.system).toContain('SESSION INTRO');
+    expect(p.system).toContain('live from Port Halcyon');
+    expect(p.system).toMatch(/tower/);
+    expect(JSON.parse(p.user)).toMatchObject({ context: 'intro', timeOfDay: '10:30 PM' });
+    expect(isIntroRequest(radioReq({ kind: 'dj', facts: introFacts() }))).toBe(true);
+    expect(p.system + p.user).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('leaves ordinary requests alone', () => {
+    const p = buildRadioPrompt(radioReq({ kind: 'dj', facts: facts({ beats: ['x'] }) }));
+    expect(p.system).not.toContain('SESSION INTRO');
+    expect(JSON.parse(p.user).context).toBeUndefined();
+    expect(isIntroRequest(radioReq({ kind: 'news', facts: introFacts() }))).toBe(false);
+  });
+});
+
 describe('prompt builders', () => {
-  const lacksLongDashes = (s: string) => expect(s).not.toMatch(/[–—]/);
+  const lacksLongDashes = (s: string) => expect(s).not.toMatch(/[\u2013\u2014]/);
 
   it('radio prompts name the persona for each kind and ask for JSON only', () => {
     const wanted: Record<string, string> = { dj: 'Dusty Velour', caller: 'caller', news: 'Priya Monday', ad: 'Chip Halloran', traffic: 'Skip Tanaka' };
