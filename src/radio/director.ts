@@ -6,11 +6,12 @@
  * The very first update airs a short session intro (welcome, time of day, a tease about the player).
  */
 import type { AIRouter } from '../ai/router';
-import type { BeatData, RadioFacts, RadioSegment, SegmentKind } from '../ai/types';
+import type { BeatData, RadioFacts, RadioSegment, RecapFacts, SegmentKind } from '../ai/types';
 import { Rng, hashString } from '../core/rng';
 import type { EventOf, GameEvent } from '../core/events';
 import type { SimApi } from '../sim/types';
 import {
+  BASE_SALIENCE,
   DEFAULT_ALIAS,
   HIGH_SALIENCE,
   aliasFromCar,
@@ -32,7 +33,23 @@ export interface DirectedSegment {
   urgent: boolean;
   /** Sim time the request was made. */
   createdAt: number;
+  /**
+   * True when the segment is about the player: it carries beats from real events. False for the intro, a fame
+   * tier-up shout-out, the sign-off, and fillers that had nothing to talk about. Fame only accrues for these.
+   */
+  about: boolean;
+  /** Set for the station's own announcements: the session intro, a fame tier-up, the closing monologue. */
+  special?: SpecialKind;
+  /** Set on the copy that is re-aired after a pause, so the station does not count it twice. */
+  reaired?: boolean;
 }
+
+/** Announcements the station makes itself, not scored from an event. */
+export type SpecialKind = 'intro' | 'fame_up' | 'recap';
+
+type SpecialRequest =
+  | { kind: 'fame_up'; tier: number; tierName: string }
+  | { kind: 'recap'; recap: RecapFacts; resolve: (d: DirectedSegment) => void };
 
 const URGENT_DELAY_S = 1.2;
 const URGENT_SPACING_S = 4;
@@ -47,6 +64,8 @@ const SOFT_DELAY_S = 3;
 const MAX_BEATS = 60;
 /** The intro must be on air within about 2 s, so a slow remote tier is cut off early and the template answers. */
 const INTRO_MAX_AI_MS = 1500;
+/** The closing monologue must land well inside the app's sign-off window, so a slow model falls back to templates. */
+const RECAP_MAX_AI_MS = 4000;
 
 export interface DirectorOptions {
   /** Air the session intro on the first update (default true). */
@@ -74,6 +93,7 @@ export class RadioDirector {
   private lastSpeeding = Number.NEGATIVE_INFINITY;
   private readonly lastLandmark = new Map<string, number>();
   private introPending: boolean;
+  private readonly specials: SpecialRequest[] = [];
 
   constructor(private readonly sim: SimApi, private readonly ai: AIRouter, opts: DirectorOptions = {}) {
     this.introPending = opts.intro ?? true;
@@ -99,6 +119,21 @@ export class RadioDirector {
     this.recentLines = [...this.recentLines, ...d.segment.lines.map((l) => l.text)].slice(-6);
   }
 
+  /** Ask for an urgent DJ segment reacting to a new fame tier. Fired on the next update, after anything in flight. */
+  requestFameUp(tier: number, tierName: string): void {
+    this.specials.push({ kind: 'fame_up', tier, tierName });
+  }
+
+  /**
+   * Ask for the closing monologue (an urgent 2-4 line "dj" segment built from the night's recap facts).
+   * Resolves with the finished segment; it never rejects and never hangs once update() is being called.
+   */
+  requestRecap(recap: RecapFacts): Promise<DirectedSegment> {
+    // The night is over: pending fame_up reactions would be dropped anyway, so the recap goes straight to the front.
+    for (let i = this.specials.length - 1; i >= 0; i--) if (this.specials[i].kind === 'fame_up') this.specials.splice(i, 1);
+    return new Promise((resolve) => this.specials.unshift({ kind: 'recap', recap, resolve }));
+  }
+
   /** Beats nobody has talked about yet, newest and most important first. */
   pendingBeats(): Beat[] {
     const now = this.sim.state.time;
@@ -117,6 +152,11 @@ export class RadioDirector {
     if (this.introPending) {
       this.introPending = false;
       this.request('dj', true, true);
+      return;
+    }
+    const special = this.specials.shift();
+    if (special) {
+      this.request('dj', true, false, special);
       return;
     }
     if (this.urgentAt !== null) {
@@ -231,16 +271,32 @@ export class RadioDirector {
     return 'dj';
   }
 
-  private request(kind: SegmentKind, urgent: boolean, intro = false): void {
+  private request(kind: SegmentKind, urgent: boolean, intro = false, special?: SpecialRequest): void {
     const now = this.sim.state.time;
-    const included = intro ? [] : this.pendingBeats().slice(0, 3);
+    const announcing = intro || special !== undefined;
+    // Announcements never consume the pending beats: the player's next real moment is still waiting for its own segment.
+    const included = announcing ? [] : this.pendingBeats().slice(0, 3);
     const facts = this.buildFacts(included, now);
+    let specialKind: SpecialKind | undefined;
     if (intro) {
       // The opener is not about anything the player did: it carries a single "intro" beat and no callbacks.
       const data: BeatData = { kind: 'intro' };
       facts.beats = [phrase(data, this.alias)];
       facts.beatData = [data];
       facts.callbacks = [];
+      specialKind = 'intro';
+    } else if (special?.kind === 'fame_up') {
+      const data: BeatData = { kind: 'fame_up', title: special.tierName, count: special.tier };
+      facts.beats = [phrase(data, this.alias)];
+      facts.beatData = [data];
+      specialKind = 'fame_up';
+    } else if (special?.kind === 'recap') {
+      const data: BeatData = { kind: 'recap' };
+      facts.beats = [phrase(data, this.alias)];
+      facts.beatData = [data];
+      facts.callbacks = [];
+      facts.recap = special.recap;
+      specialKind = 'recap';
     }
     const narrates = kind === 'dj' || kind === 'news';
     for (const b of narrates ? included : included.slice(0, 1)) b.used = true;
@@ -249,16 +305,32 @@ export class RadioDirector {
     this.nextFillerAt = now + this.rng.range(FILLER_MIN_S, FILLER_MAX_S);
     this.inflight = true;
     const seed = hashString(`${this.sim.state.world.seed}:${++this.requestCount}`);
-    const salience = included[0]?.salience ?? 0;
+    const salience = specialKind && specialKind !== 'intro' ? BASE_SALIENCE[specialKind] : (included[0]?.salience ?? 0);
+    const about = !announcing && included.length > 0;
     this.ai
-      .radio({ kind, facts, seed }, intro ? { maxMs: INTRO_MAX_AI_MS } : undefined)
+      .radio({ kind, facts, seed }, intro ? { maxMs: INTRO_MAX_AI_MS } : specialKind === 'recap' ? { maxMs: RECAP_MAX_AI_MS } : undefined)
       .then((segment) => {
-        for (const cb of this.listeners) cb({ segment, salience, urgent, createdAt: now });
+        const d: DirectedSegment = { segment, salience, urgent, createdAt: now, about, special: specialKind };
+        for (const cb of this.listeners) cb(d);
+        if (special?.kind === 'recap') special.resolve(d);
       })
-      .catch((err) => console.error('[RadioDirector] segment request failed', err))
+      .catch((err) => {
+        console.error('[RadioDirector] segment request failed', err);
+        if (special?.kind === 'recap') special.resolve(this.fallbackRecap(now));
+      })
       .finally(() => {
         this.inflight = false;
       });
+  }
+
+  /** Used only if the router itself fails (it never should): a plain sign-off so the night can still end. */
+  private fallbackRecap(now: number): DirectedSegment {
+    const segment: RadioSegment = {
+      kind: 'dj',
+      lines: [{ speaker: 'Dusty Velour', voice: 'host', text: 'That is the night, Port Halcyon. This was STATIC FM, eighty-eight point eight. Goodnight.' }],
+      source: 'template',
+    };
+    return { segment, salience: BASE_SALIENCE.recap, urgent: true, createdAt: now, about: false, special: 'recap' };
   }
 
   private buildFacts(included: Beat[], now: number): RadioFacts {

@@ -3,7 +3,22 @@ import { Rng } from '../../core/rng';
 import type { RadioFacts, RadioLine, RadioRequest, RadioSegment } from '../types';
 import { AD_ANY, AD_BY_CLASS, AD_NAME } from './radioAd';
 import { CALLER_NAMES, CALLER_SAYS, HOST_TO_CALLER } from './radioCaller';
-import { DJ_ALSO, DJ_CALLBACK, DJ_GENERIC, DJ_INTRO_OPEN, DJ_INTRO_TEASE, DJ_REACT, DJ_TAG, HOST_NAME } from './radioDj';
+import {
+  DJ_ALSO,
+  DJ_CALLBACK,
+  DJ_FAME_UP,
+  DJ_GENERIC,
+  DJ_INTRO_OPEN,
+  DJ_INTRO_TEASE,
+  DJ_REACT,
+  DJ_RECAP_BEST,
+  DJ_RECAP_CLOSE,
+  DJ_RECAP_OPEN,
+  DJ_RECAP_STATS,
+  DJ_RESPRAY,
+  DJ_TAG,
+  HOST_NAME,
+} from './radioDj';
 import { NEWS_FOLLOWUP, NEWS_HEADLINE, NEWS_NAME } from './radioNews';
 import { TRAFFIC_ANY, TRAFFIC_HAZARD, TRAFFIC_NAME } from './radioTraffic';
 import { Picker, fill, type Slots } from './grammar';
@@ -76,8 +91,10 @@ export class RadioGrammar {
   private dj(facts: RadioFacts, rng: Rng, slots: Slots): RadioLine[] {
     const kind = topKind(facts) ?? 'idle';
     if (kind === 'intro') return this.intro(rng, slots);
+    if (kind === 'recap') return this.recap(rng, slots);
+    if (kind === 'fame_up') return this.fameUp(facts, rng, slots);
     const hasBeat = facts.beats.length > 0;
-    const pool = hasBeat && !facts.beatData?.[0] ? DJ_GENERIC : DJ_REACT[kind];
+    const pool = hasBeat && !facts.beatData?.[0] ? DJ_GENERIC : kind === 'respray' ? [...DJ_RESPRAY, ...DJ_REACT.respray] : DJ_REACT[kind];
     const out = line(HOST_NAME, 'host', this.say(`dj:${hasBeat ? kind : 'idle'}`, pool, rng, slots));
     const roll = rng.next();
     if (slots.callback !== undefined && hasBeat && roll < 0.35) {
@@ -87,6 +104,25 @@ export class RadioGrammar {
     } else if (roll < 0.8) {
       out.push(...line(HOST_NAME, 'host', this.say('dj:tag', DJ_TAG, rng, slots)));
     }
+    return out;
+  }
+
+  /** A fame tier-up: one or two lines reacting to the new tier name. */
+  private fameUp(facts: RadioFacts, rng: Rng, slots: Slots): RadioLine[] {
+    const tier = facts.beatData?.[0]?.count ?? 1;
+    const pool = DJ_FAME_UP[tier] ?? DJ_REACT.fame_up;
+    const out = line(HOST_NAME, 'host', this.say(`dj:fame_up:${tier}`, pool, rng, slots));
+    if (rng.chance(0.5)) out.push(...line(HOST_NAME, 'host', this.say('dj:tag', DJ_TAG, rng, slots)));
+    return out;
+  }
+
+  /** The closing monologue (2-4 lines): fame tier, a stat, the best moment (or a second stat), then the sign-off. */
+  private recap(rng: Rng, slots: Slots): RadioLine[] {
+    const out = line(HOST_NAME, 'host', this.say('dj:recap_open', DJ_RECAP_OPEN, rng, slots));
+    out.push(...line(HOST_NAME, 'host', this.say('dj:recap_stats', DJ_RECAP_STATS, rng, slots)));
+    const best = this.say('dj:recap_best', DJ_RECAP_BEST, rng, slots);
+    out.push(...line(HOST_NAME, 'host', best ?? this.say('dj:recap_stats', DJ_RECAP_STATS, rng, slots)));
+    out.push(...line(HOST_NAME, 'host', this.say('dj:recap_close', DJ_RECAP_CLOSE, rng, slots)));
     return out;
   }
 

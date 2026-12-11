@@ -15,7 +15,7 @@ export type SegmentKind = (typeof SEGMENT_KINDS)[number];
 export const BEAT_KINDS = [
   'busted', 'escaped', 'crash_cop', 'crash_car', 'crash_building', 'crash_wall', 'big_air', 'props',
   'near_miss', 'speeding', 'car_stolen', 'landmark', 'district', 'gig_done', 'gig_failed', 'gig_started',
-  'heat_up', 'idle', 'intro',
+  'heat_up', 'idle', 'intro', 'respray', 'fame_up', 'recap',
 ] as const;
 export type BeatKind = (typeof BEAT_KINDS)[number];
 
@@ -40,6 +40,24 @@ export interface BeatData {
   nth?: number;
 }
 
+/** What the sign-off monologue may talk about: the night in numbers plus its top moments (already phrased as facts). */
+export interface RecapFacts {
+  gigsDone: number;
+  /** Dollars earned over the night. */
+  cashEarned: number;
+  topSpeedKmh: number;
+  /** Longest single jump, seconds. */
+  longestAirS: number;
+  propsSmashed: number;
+  chasesEscaped: number;
+  busts: number;
+  /** Fame tier reached, 0-4, and its display name ("Front Page"). */
+  fameTier: number;
+  fameTierName: string;
+  /** The night's biggest moments, highest salience first, phrased as short facts. */
+  highlights: string[];
+}
+
 /** A compact, factual summary of what the player did. The model may only use these facts. */
 export interface RadioFacts {
   /** Most important recent beats, highest salience first, already phrased as short facts. */
@@ -57,6 +75,8 @@ export interface RadioFacts {
   playerAlias: string;
   /** Last few lines aired, so the model avoids repeating itself. */
   recentLines: string[];
+  /** Present only on the closing monologue request (a "dj" segment whose first beat is "recap"). */
+  recap?: RecapFacts;
 }
 
 export interface RadioRequest {
@@ -117,6 +137,8 @@ export interface GigWorldInfo {
   gigsDone: number;
   /** Number of road intersections, so "ix:N" targets can be range-checked. Absent means no ix targets. */
   intersectionCount?: number;
+  /** The player's fame tier on STATIC FM, 0-4. Higher tiers get harder, better paying gigs. Absent means 0. */
+  fameTier?: number;
 }
 
 export interface GigRequest {

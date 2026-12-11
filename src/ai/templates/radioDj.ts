@@ -163,6 +163,20 @@ export const DJ_REACT: Record<BeatKind, readonly string[]> = {
     'Welcome to STATIC FM 88.8, live from Port Halcyon. It is {time}, and someone just stepped out by our tower.',
     'You are on STATIC FM, eighty-eight point eight, live from Port Halcyon. It is {time}. Make yourself at home.',
   ],
+  // Composed from DJ_RESPRAY (the pool lives below so the file reads top to bottom); these two lines are the safety net.
+  respray: [
+    '{Alias} just got a fresh coat of paint on {street}. The cops are looking for the old colour.',
+    'New paint, clean slate: {alias} is out of the garage and out of the cops\' books.',
+  ],
+  // Tier-ups use DJ_FAME_UP and the closing monologue uses the DJ_RECAP_* pools; these are safety nets only.
+  fame_up: [
+    'Big news: {alias} just moved up the fame ladder on STATIC FM. People are talking, and I am the people.',
+    'Someone call the papers: {alias} just got more famous.',
+  ],
+  recap: [
+    'And that is the night, folks. {Alias} signs off, and so do I. Goodnight, Port Halcyon.',
+    'The sun is up, the mic is cold, and {alias} had a night to remember. Goodnight.',
+  ],
 };
 
 /** A generic reaction when only the beat text is known (no structured data). */
@@ -221,4 +235,81 @@ export const DJ_INTRO_TEASE: readonly string[] = [
   'Word from the window: someone just stepped out by our tower. I cannot say who. I can say I have a feeling about you.',
   'Right now, someone is standing by our tower with that look. I have a feeling about you, and my feelings are never wrong, only early.',
   'Unconfirmed report from the lobby: someone just stepped out by our tower. Call it intuition, I have a feeling about you.',
+];
+
+/** Paying the Spritz & Shine garage: heat gone, new paint. Slots: {alias} {color} {amount} {street}. */
+export const DJ_RESPRAY: readonly string[] = [
+  '{Alias} just rolled into Spritz & Shine on {street}, paid {amount} and rolled out {color}. The cops are now looking for a car that no longer exists.',
+  'New paint, new life: {alias} is {color} now, courtesy of Spritz & Shine. {Amount} for a fresh coat and a clean conscience. Cheap, honestly.',
+  'The garage door closed, the sirens drove past, and {alias} came out {color}. Spritz & Shine does not ask questions, only for {amount}.',
+  '{Alias} went in with heat and came out {color} with none. Spritz & Shine has a slogan, and the slogan is "you were never here".',
+  'Somewhere on {street} a spray gun just earned {amount} and a lifetime of silence from {alias}. The new colour is {color}. Very slimming.',
+  'Breaking paint news: {alias} is {color}. Police are looking for a different colour entirely and I will not be helping them.',
+  'A quick respray, {amount} on the counter, and {alias} is a whole new colour. The officers will never see it coming, mostly because it is not red anymore.',
+  'Spritz & Shine reports a very satisfied customer: {alias}, now {color}. The chase is over, and so, apparently, is the old paint job.',
+];
+
+/** Fame tier-ups, per tier 1-4. Slots: {alias} {title} (the tier name). */
+export const DJ_FAME_UP: Record<number, readonly string[]> = {
+  1: [
+    'Folks, we have a development: {alias} is now a "{title}". People are muttering about you on this very station.',
+    'I have been told to announce that {alias} has reached "{title}" on STATIC FM. It is the lowest rung of fame, and you are standing on it proudly.',
+    'Local news: {alias} has gone from nobody to "{title}". The rumour mill is open late tonight.',
+    'Word is getting around. {Alias}, you are officially "{title}". That is what we call a start.',
+  ],
+  2: [
+    'The phones are lighting up! {Alias} is now a "{title}". Three callers just asked for you by your car colour.',
+    'Congratulations, {alias}: "{title}". Listeners are calling in just to say your name wrong. That is how you know it is real.',
+    '{Alias} has climbed to "{title}" on STATIC FM. I have a whole fan line and it is mostly breathing.',
+    'Promotion alert. {Alias} is a "{title}" now. The switchboard has been asking for you all night, and I told them you are busy ruining things.',
+  ],
+  3: [
+    'Stop the presses. {Alias} is on the "{title}" tier of STATIC FM fame. Somebody is going to have to reprint the front page, and the front page is delighted.',
+    'You are "{title}", {alias}. That means the news desk keeps your photo on the wall. They say it is for "reference". I say it is a shrine.',
+    'Breaking: {alias} is now "{title}". Priya has been instructed to read your name without sighing. She sighed anyway.',
+    'This is huge. {Alias}, "{title}". The city does not know whether to applaud you or board up the windows. Both, probably.',
+  ],
+  4: [
+    'Ladies and gentlemen, the highest honour this station has to give: {alias} is a "{title}". I would salute, but I am holding a coffee and a grudge.',
+    'It is official. {Alias} is a "{title}" of Port Halcyon. Statues are being discussed. Small ones. Cheap ones. Probably of a hydrant.',
+    '"{title}". Say it with me, Port Halcyon. {Alias} did it. We have never had one of these before and frankly I did not think we would.',
+    'You did it, {name}. "{title}". The mayor has asked me to say "thanks for the memories", which is what mayors say when they mean "please stop".',
+  ],
+};
+
+/** Closing monologue, line 1: the night is over, the final fame tier. Slots: {alias} {fameName}. */
+export const DJ_RECAP_OPEN: readonly string[] = [
+  'And that is the sun coming up over Port Halcyon, which means it is the end of the night. {Alias}, you finished as "{fameName}". I am only a little bit proud.',
+  'Folks, the sky is going pink and my voice is going hoarse. {Alias} signs off tonight as "{fameName}". That is a whole career in one evening.',
+  'Last call on STATIC FM. {Alias} leaves the night as "{fameName}", and I have the tape to prove every second of it.',
+  'The night is done. {Alias}, you are "{fameName}" now, and no refund can undo that.',
+  'Dawn is coming and I am signing off, but first, {alias}: "{fameName}". Remember where you heard it.',
+];
+
+/** Closing monologue, line 2: one fact about the night's numbers. Each template needs one of the "If" slots. */
+export const DJ_RECAP_STATS: readonly string[] = [
+  'The ledger says {gigsIf} {gigsWord} done and {earned} earned. In this city, that counts as honest work.',
+  '{PropsIf} props smashed tonight. I will not call it a hobby. I will call it a municipal line item.',
+  'You shook the cops {escapesIf} times. At this point the police are not chasing you, they are commuting with you.',
+  'Busted {bustsIf} times. That is {bustsIf} nights in a very small, very polite room.',
+  'Your best jump hung in the air for {airIf} seconds. Gravity is still a little embarrassed.',
+  'Top speed, {topKmh} km/h. The speedometer filed a complaint and the speed limit sign went into hiding.',
+  'You made {earned} tonight. I am told that is "a reasonable amount of money" by people who have never seen how you earned it.',
+];
+
+/** Closing monologue, line 3: the night's best moment. Needs {best}. */
+export const DJ_RECAP_BEST: readonly string[] = [
+  'My favourite moment of the night: {best}. I will be replaying that in my head for weeks.',
+  'If I had to pick one thing for the highlight reel, and I do, it is this: {best}.',
+  'The one they will remember: {best}. The tape does not lie.',
+  'Nothing topped this: {best}. I wrote it on my hand so I would not forget.',
+];
+
+/** Closing monologue, last line: the sign-off. Needs nothing. */
+export const DJ_RECAP_CLOSE: readonly string[] = [
+  'This has been Dusty Velour on STATIC FM, eighty-eight point eight. Drive safe, or at least drive memorably. Goodnight, Port Halcyon.',
+  'That is all from the booth. I am Dusty Velour, this was STATIC FM, and you were the best part of the broadcast. Do not tell the callers.',
+  'Dusty Velour, signing off. Static included, regret optional. Goodnight, Port Halcyon.',
+  'The mic goes cold, the sun comes up, and the city exhales. Thanks for the company. Goodnight.',
+  'And with that, STATIC FM goes quiet. Sleep well, hydrants, you have earned it.',
 ];

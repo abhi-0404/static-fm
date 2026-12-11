@@ -2,10 +2,11 @@ import type { AIStats } from '../ai/types';
 import type { RenderStats } from '../render/gameRenderer';
 import type { SimApi, SimState, Vec2, WorldMap } from '../sim/types';
 import { BookedOverlay } from './bookedOverlay';
-import type { GigBoardView, NpcInfoView, NpcView, RadioView, ScreenProjector } from './contracts';
+import type { FameView, GigBoardView, NpcInfoView, NpcView, RadioView, ScreenProjector } from './contracts';
+import type { RecapData } from '../game/recap';
 import { ContractBoard } from './contractBoard';
 import { DebugOverlay } from './debugOverlay';
-import { isTyping } from './dom';
+import { h, isTyping } from './dom';
 import { Hud } from './hud';
 import type { GameAction } from './input';
 import { Minimap, type RouteFn } from './minimap';
@@ -14,11 +15,12 @@ import { NpcChat } from './npcChat';
 import { ObjectiveTracker } from './objectives';
 import { PauseMenu } from './pauseMenu';
 import { RadioPanel } from './radioPanel';
+import { RecapCard } from './recapCard';
 import type { Settings } from './settings';
 import { SpeedLines } from './speedLines';
 import { Toasts } from './toasts';
 
-export type Modal = 'none' | 'board' | 'chat' | 'pause';
+export type Modal = 'none' | 'board' | 'chat' | 'pause' | 'recap';
 
 /** Everything the UI needs from the rest of the game. */
 export interface UiDeps {
@@ -37,6 +39,12 @@ export interface UiDeps {
   onToggleMute(): boolean;
   /** Show the first-minute objective tracker (off in ?test=1). */
   onboarding?: boolean;
+  /** The player's fame (HUD bar, tier-up toast). Absent in fake mode. */
+  fame?: FameView;
+  /** The player chose "sign off for the night" in the pause menu. */
+  onSignOff(): void;
+  /** The player clicked "Another night" on the recap card. */
+  onAnotherNight(): void;
 }
 
 /** Per-frame extras for the UI. */
@@ -68,6 +76,9 @@ export class UiManager {
   private readonly chat: NpcChat;
   private readonly pause: PauseMenu;
   private readonly booked = new BookedOverlay();
+  private readonly recap: RecapCard;
+  private readonly signOffBanner = h('div', { class: 'signoff-banner hidden', 'data-testid': 'signoff-banner', text: 'LAST CALL  |  DUSTY VELOUR IS SIGNING OFF' });
+  private locked = false;
   private readonly speedLines = new SpeedLines();
   private readonly objectives: ObjectiveTracker | null;
 
@@ -115,7 +126,13 @@ export class UiManager {
         sim.abandonGig();
         this.closeModal();
       },
+      onSignOff: () => {
+        this.closeModal();
+        deps.onSignOff();
+      },
     });
+    this.recap = new RecapCard({ onAnotherNight: () => deps.onAnotherNight() });
+    deps.fame?.onTierUp((f) => this.toasts.push(`FAME: ${f.tierName.toUpperCase()}`, 'STATIC FM is talking about you', 'big'));
 
     deps.root.append(
       this.speedLines.element,
@@ -128,6 +145,8 @@ export class UiManager {
       this.chat.element,
       this.pause.element,
       this.booked.element,
+      this.signOffBanner,
+      this.recap.element,
       this.debug.element,
     );
     window.addEventListener(
@@ -163,7 +182,7 @@ export class UiManager {
       this.debug.toggle();
       return;
     }
-    if (!this.playing) return;
+    if (!this.playing || this.locked || this.modalState === 'recap') return;
     switch (a) {
       case 'pause':
         if (this.modalState !== 'none') this.closeModal();
@@ -187,7 +206,22 @@ export class UiManager {
     }
   }
 
+  /** The night is ending: the radio is signing off. Input and menus are locked until the recap card shows. */
+  setSigningOff(on: boolean): void {
+    this.locked = on;
+    this.signOffBanner.classList.toggle('hidden', !on);
+  }
+
+  /** Show the recap card. The sim is paused while it is up (the main loop pauses on any open modal). */
+  showRecap(data: RecapData): void {
+    this.closeModal();
+    this.setSigningOff(false);
+    this.modalState = 'recap';
+    this.recap.show(data);
+  }
+
   closeModal(): void {
+    if (this.modalState === 'recap') return;
     this.board.close();
     this.chat.close();
     this.pause.close();
@@ -206,7 +240,7 @@ export class UiManager {
       this.npcTimer = NPC_POLL_S;
       this.npc = this.deps.npcs.nearby();
     }
-    this.hud.update(state, { projector: this.deps.projector, target: this.target, npc: this.npc }, dt);
+    this.hud.update(state, { projector: this.deps.projector, target: this.target, npc: this.npc, fame: this.deps.fame?.snapshot() }, dt);
     this.objectives?.note({ car: state.player.mode === 'vehicle' });
     this.objectives?.update(this.modalState === 'none' && !state.player.busted);
     this.minimap.setHighlight(this.objectives?.minimapMarker(state.world, state.player.pos) ?? null);

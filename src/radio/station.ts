@@ -7,14 +7,40 @@
  * abort it, so a line that is still being synthesised can never start playing after the segment was cut.
  */
 import type { AIRouter } from '../ai/router';
-import type { RadioLine, RadioSegment, SegmentKind, TierId } from '../ai/types';
+import type { RadioLine, RadioSegment, RecapFacts, SegmentKind, TierId } from '../ai/types';
 import type { SimApi } from '../sim/types';
 import { HIGH_SALIENCE } from './beats';
-import { RadioDirector, type DirectedSegment } from './director';
+import { RadioDirector, type DirectedSegment, type SpecialKind } from './director';
 import { readingTimeMs, type VoiceEngine } from './voiceShared';
 
 /** A line as it goes on air: the text plus where it came from, for subtitles and the debug overlay. */
-export type AiredLine = RadioLine & { segment: SegmentKind; source: TierId; at: number };
+export type AiredLine = RadioLine & {
+  segment: SegmentKind;
+  source: TierId;
+  at: number;
+  /** Salience (0-10) of the segment this line belongs to; 0 for fillers. */
+  salience: number;
+  /** True when the segment is about the player (real beats), false for fillers, the intro, tier-ups and the sign-off. */
+  about: boolean;
+  special?: SpecialKind;
+  /** Counts up per segment that goes on air, so lines of one segment can be grouped (a re-air after a pause gets a new id). */
+  segmentId: number;
+};
+
+/** Reported once per segment as it starts airing: what fame accrual and the recap need to know. */
+export interface AiredSegment {
+  segment: RadioSegment;
+  salience: number;
+  about: boolean;
+  special?: SpecialKind;
+  at: number;
+}
+
+/** The closing monologue: its lines, and a promise that resolves when it has finished airing or was cut short. */
+export interface SignOff {
+  segment: RadioSegment;
+  done: Promise<void>;
+}
 
 export interface RadioStationOptions {
   /** Air the opening "welcome to STATIC FM" segment on the first update (default true). */
@@ -31,6 +57,12 @@ export class RadioStation {
   private readonly queue: DirectedSegment[] = [];
   private readonly lineListeners = new Set<(l: AiredLine) => void>();
   private readonly segmentListeners = new Set<(s: RadioSegment) => void>();
+  private readonly airedListeners = new Set<(a: AiredSegment) => void>();
+  /** Resolvers waiting for a specific segment to finish airing (the sign-off). */
+  private readonly finished = new Map<DirectedSegment, () => void>();
+  /** Once the sign-off is requested nothing else may go on air after it is queued. */
+  private closing = false;
+  private airedCount = 0;
   private current: DirectedSegment | null = null;
   /** Index (in `current.segment.lines`) of the line being spoken. */
   private currentLine = 0;
@@ -86,6 +118,37 @@ export class RadioStation {
     return () => this.segmentListeners.delete(cb);
   }
 
+  /** Subscribe to segments as they start airing, with their salience and whether they are about the player (fame). Re-airs after a pause are not reported again. */
+  onAired(cb: (a: AiredSegment) => void): () => void {
+    this.airedListeners.add(cb);
+    return () => this.airedListeners.delete(cb);
+  }
+
+  /** Queue an urgent DJ reaction to a new fame tier. */
+  announceFameUp(tier: number, tierName: string): void {
+    if (!this.closing) this.director.requestFameUp(tier, tierName);
+  }
+
+  /**
+   * End of the night: drop everything queued, cut the current segment, and air the closing monologue.
+   * Resolves with the monologue as soon as the AI (or template) has written it; `done` resolves once it has
+   * been spoken, cut short by skip(), or the station is off or paused. Safe to call once.
+   */
+  async signOff(recap: RecapFacts): Promise<SignOff> {
+    this.closing = true;
+    this.queue.length = 0;
+    this.skip();
+    if (this.paused) this.setPaused(false);
+    const d = await this.director.requestRecap(recap);
+    let done: Promise<void> = Promise.resolve();
+    if (this.enabled) {
+      done = new Promise<void>((resolve) => this.finished.set(d, resolve));
+      this.queue.length = 0;
+      this.queue.push(d);
+    }
+    return { segment: d.segment, done };
+  }
+
   /** Swap the voice engine (settings menu). Whatever is speaking is cut off and its segment ends. */
   setVoice(v: VoiceEngine): void {
     this.cancelCurrent();
@@ -114,7 +177,7 @@ export class RadioStation {
     this.paused = paused;
     if (paused) {
       const cur = this.current;
-      if (cur) this.interrupted = { ...cur, segment: { ...cur.segment, lines: cur.segment.lines.slice(this.currentLine) } };
+      if (cur) this.interrupted = { ...cur, reaired: true, segment: { ...cur.segment, lines: cur.segment.lines.slice(this.currentLine) } };
       this.cancelCurrent();
       return;
     }
@@ -140,6 +203,7 @@ export class RadioStation {
   /** Abort whatever is airing: invalidates the segment loop, aborts the line's signal, silences the voice. */
   private cancelCurrent(): void {
     this.token++;
+    if (this.current) this.settle(this.current);
     this.current = null;
     this.abort?.abort();
     this.abort = null;
@@ -147,8 +211,18 @@ export class RadioStation {
     this.wake?.();
   }
 
+  /** Resolve whoever waits for this segment to finish. */
+  private settle(d: DirectedSegment): void {
+    const resolve = this.finished.get(d);
+    if (!resolve) return;
+    this.finished.delete(d);
+    resolve();
+  }
+
   private enqueue(d: DirectedSegment): void {
     if (!this.enabled) return;
+    // signOff() queues the closing monologue itself: nothing else may air once the night is closing.
+    if (this.closing) return;
     if (d.urgent) {
       const firstPlain = this.queue.findIndex((q) => !q.urgent);
       this.queue.splice(firstPlain < 0 ? this.queue.length : firstPlain, 0, d);
@@ -171,19 +245,31 @@ export class RadioStation {
     const { signal } = abort;
     this.current = d;
     this.currentLine = 0;
+    const segmentId = ++this.airedCount;
     this.emit(this.segmentListeners, d.segment);
+    if (!d.reaired) this.emit(this.airedListeners, { segment: d.segment, salience: d.salience, about: d.about, special: d.special, at: this.sim.state.time });
     this.voice.prefetch?.(d.segment.lines, signal);
     for (let i = 0; i < d.segment.lines.length; i++) {
       if (token !== this.token) return;
       const line = d.segment.lines[i]!;
       this.currentLine = i;
-      this.emit(this.lineListeners, { ...line, segment: d.segment.kind, source: d.segment.source, at: this.sim.state.time });
+      this.emit(this.lineListeners, {
+        ...line,
+        segment: d.segment.kind,
+        source: d.segment.source,
+        at: this.sim.state.time,
+        salience: d.salience,
+        about: d.about,
+        special: d.special,
+        segmentId,
+      });
       await Promise.all([this.voice.speak(line, signal).catch(() => undefined), this.dwell(readingTimeMs(line.text) * 0.6)]);
     }
     if (token !== this.token) return;
     this.current = null;
     this.abort = null;
     this.director.markAired(d);
+    this.settle(d);
   }
 
   /** Keep subtitles up long enough to read even if the voice finished instantly; skip() wakes it early. */

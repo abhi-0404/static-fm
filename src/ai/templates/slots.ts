@@ -24,6 +24,9 @@ const CLASS_OF: Record<BeatKind, BeatClass> = {
   district: 'misc',
   idle: 'misc',
   intro: 'misc',
+  respray: 'law',
+  fame_up: 'misc',
+  recap: 'misc',
 };
 
 export function beatClass(kind: BeatKind): BeatClass {
@@ -42,7 +45,31 @@ function clause(s: string): string {
 
 /** Base slots that every segment can use: facts only, no beat data. */
 export function factSlots(facts: RadioFacts): Slots {
+  const r = facts.recap;
+  const recap: Slots = r
+    ? {
+        gigs: r.gigsDone,
+        gigsWord: r.gigsDone === 1 ? 'gig' : 'gigs',
+        earned: money(r.cashEarned),
+        topKmh: Math.round(r.topSpeedKmh),
+        airS: Math.round(r.longestAirS * 10) / 10,
+        props: r.propsSmashed,
+        escapes: r.chasesEscaped,
+        busts: r.busts,
+        fameName: r.fameTierName,
+        fameTier: r.fameTier,
+        // The "If" slots are only set when the number is worth bragging about, so a template needing one is skipped otherwise.
+        gigsIf: r.gigsDone > 0 ? r.gigsDone : undefined,
+        propsIf: r.propsSmashed > 0 ? r.propsSmashed : undefined,
+        escapesIf: r.chasesEscaped > 0 ? r.chasesEscaped : undefined,
+        bustsIf: r.busts > 0 ? r.busts : undefined,
+        airIf: r.longestAirS > 0 ? Math.round(r.longestAirS * 10) / 10 : undefined,
+        best: r.highlights[0] ? clause(r.highlights[0]) : undefined,
+        best2: r.highlights[1] ? clause(r.highlights[1]) : undefined,
+      }
+    : {};
   return {
+    ...recap,
     alias: facts.playerAlias,
     name: facts.playerAlias.replace(/^the /i, ''),
     street: facts.street || undefined,

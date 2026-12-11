@@ -1,4 +1,5 @@
 import type { EventBus, GameEvent } from '../core/events';
+import { colorName } from '../sim/vehicleModels';
 import { h, money } from './dom';
 
 export type ToastKind = 'info' | 'good' | 'bad' | 'big';
@@ -59,6 +60,9 @@ export class Toasts {
         this.push('BIG AIR', metres > 2 ? `${metres} m in ${e.airTime.toFixed(1)} s` : `${e.airTime.toFixed(1)} s airborne`, 'big');
         break;
       }
+      case 'respray':
+        this.push('FRESH PAINT', `${colorName(e.color)} now, heat cleared  -${money(e.cost)}`, 'good');
+        break;
       case 'car_taken':
         if (e.stolen) this.push('NEW RIDE', `${e.color} ${e.model}`, 'info');
         break;

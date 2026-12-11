@@ -102,6 +102,8 @@ export class SkySystem {
   private readonly moonSprite: THREE.Sprite;
   private readonly textures: THREE.Texture[] = [];
   private clock = START_CLOCK;
+  /** When true the clock only moves through setClock (the night clock drives it); update() just re-lights. */
+  private driven = false;
   private readonly moonDir = new THREE.Vector3();
   private readonly lightDir = new THREE.Vector3();
 
@@ -191,9 +193,14 @@ export class SkySystem {
     this.clock = ((c % 1) + 1) % 1;
   }
 
-  /** Advance the day by `dt` real seconds and re-light the scene around `camPos`. */
+  /** Let something else (the night clock) set the time of day instead of real time. */
+  setDriven(on: boolean): void {
+    this.driven = on;
+  }
+
+  /** Advance the day by `dt` real seconds (unless driven) and re-light the scene around `camPos`. */
   update(dt: number, camPos: THREE.Vector3): void {
-    this.clock = (this.clock + dt / DAY_LENGTH_SECONDS) % 1;
+    if (!this.driven) this.clock = (this.clock + dt / DAY_LENGTH_SECONDS) % 1;
     const env = this.env;
     const i = segmentIndex(this.clock);
     const a = PARSED[i]!;

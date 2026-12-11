@@ -87,7 +87,7 @@ function setup(opts: { intro?: boolean; voice?: VoiceEngine } = {}) {
   station.onLine((l) => lines.push(l));
   /** Push a ready-made segment into the station queue. */
   const inject = (d: Partial<DirectedSegment> & { segment: RadioSegment }) =>
-    (station as unknown as { enqueue(d: DirectedSegment): void }).enqueue({ salience: 0, urgent: false, createdAt: sim.state.time, ...d });
+    (station as unknown as { enqueue(d: DirectedSegment): void }).enqueue({ salience: 0, urgent: false, createdAt: sim.state.time, about: false, ...d });
   const advance = async (ms: number) => {
     for (let i = 0; i < ms / 100; i++) {
       sim.state.time += 0.1;

@@ -1,3 +1,4 @@
+import { parseNightSeconds } from '../game/night';
 import type { QualityLevel } from '../render/quality';
 
 /** Options read from the page URL. */
@@ -15,6 +16,8 @@ export interface Params {
   quality: QualityLevel | null;
   /** ?clock=0..1 starts the day-night clock at that point (0 golden hour, 0.4 night, 0.88 day). */
   clock: number | null;
+  /** ?night=seconds: length of one night in sim seconds (default 720, 12 minutes). Short values are handy for tests. */
+  night: number;
 }
 
 /** Parse the current location. Test mode defaults the seed to 42. */
@@ -33,5 +36,6 @@ export function parseParams(search: string = window.location.search): Params {
     aiUrl: q.get('ai'),
     quality: quality === 'low' || quality === 'medium' || quality === 'high' ? quality : null,
     clock: q.get('clock') !== null && Number.isFinite(Number(q.get('clock'))) ? Number(q.get('clock')) : null,
+    night: parseNightSeconds(q.get('night')),
   };
 }

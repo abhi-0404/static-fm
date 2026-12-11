@@ -103,6 +103,7 @@ export const LANDMARK_DEFS: LandmarkDef[] = [
   { id: 'police_hq', name: 'Halcyon Police HQ', blurb: 'where the donuts and the paperwork pile up', x: -45, z: 0, featureHeight: 28 },
   { id: 'burger_shack', name: 'Big Gravy Burger Shack', blurb: 'the gravy is a state secret', x: -100, z: 225, featureHeight: 8 },
   { id: 'clock_tower', name: 'Tick-Tock Clock Tower', blurb: 'always four minutes wrong', x: 90, z: -135, featureHeight: 48 },
+  { id: 'respray', name: 'Spritz & Shine Respray', blurb: 'new paint, no questions, no receipts', x: -135, z: 90, featureHeight: 10 },
   { id: 'junkyard', name: 'Rusty Spoon Junkyard', blurb: 'one citizen\'s trash, another citizen\'s getaway car', x: 315, z: -150, featureHeight: 9 },
 ];
 

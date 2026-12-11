@@ -1481,3 +1481,307 @@ body {
     animation: none;
   }
 }
+
+/* ---------- fame (HUD, under the stars) ---------- */
+
+.hud-fame {
+  width: 190px;
+  margin-top: -2px;
+}
+
+.hud-fame-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.hud-fame-tier {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--dim);
+}
+
+.hud-fame-name {
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 14px;
+  letter-spacing: 1px;
+  color: var(--pink);
+  text-shadow: 0 0 10px rgba(255, 43, 214, 0.6), 2px 2px 0 #05030f;
+}
+
+.hud-fame-bar {
+  margin-top: 3px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid #05030f;
+  box-shadow: 0 0 0 1px rgba(255, 43, 214, 0.25);
+}
+
+.hud-fame-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--pink), var(--yellow));
+  box-shadow: 0 0 8px rgba(255, 43, 214, 0.7);
+  transition: width 0.4s ease-out;
+}
+
+/* ---------- pause menu: five buttons wrap ---------- */
+
+.pause-panel .panel-foot {
+  flex-wrap: wrap;
+}
+
+/* ---------- sign-off banner and the night recap ---------- */
+
+.signoff-banner {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  transform: translateX(-50%);
+  padding: 10px 26px;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: clamp(16px, 2.2vh, 24px);
+  letter-spacing: 3px;
+  color: var(--yellow);
+  background: rgba(8, 4, 28, 0.82);
+  border: 2px solid var(--pink);
+  box-shadow: 0 0 22px rgba(255, 43, 214, 0.5);
+  text-shadow: 0 0 12px rgba(255, 227, 77, 0.6), 2px 2px 0 #05030f;
+  animation: recapPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes recapPulse {
+  50% {
+    box-shadow: 0 0 34px rgba(255, 43, 214, 0.85);
+  }
+}
+
+.recap {
+  z-index: 40;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(255, 150, 90, 0.5), rgba(255, 150, 90, 0) 55%),
+    linear-gradient(180deg, rgba(5, 3, 26, 0.94), rgba(27, 12, 82, 0.94) 70%, rgba(80, 26, 90, 0.94));
+}
+
+.recap-card {
+  position: relative;
+  width: min(1180px, 94vw);
+  max-height: 96vh;
+  padding: clamp(14px, 3vh, 30px) clamp(18px, 3vw, 44px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.4vh, 14px);
+  border: 3px solid var(--cyan);
+  box-shadow: 0 0 0 3px #05030f, 0 0 34px rgba(25, 240, 255, 0.4), inset 0 0 60px rgba(255, 43, 214, 0.1);
+  background: rgba(8, 4, 30, 0.55);
+  animation: recapIn 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+@keyframes recapIn {
+  from {
+    transform: translateY(24px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+.recap-kicker {
+  font-size: clamp(10px, 1.6vh, 14px);
+  letter-spacing: 4px;
+  color: var(--cyan);
+}
+
+.recap-title {
+  margin: 0;
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(30px, 7.2vh, 66px);
+  line-height: 1;
+  letter-spacing: 2px;
+  color: var(--yellow);
+  text-shadow: 0 0 22px rgba(255, 227, 77, 0.65), 4px 4px 0 var(--pink);
+}
+
+.recap-who {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.recap-fame {
+  text-align: right;
+}
+
+.recap-label {
+  font-size: clamp(10px, 1.6vh, 14px);
+  letter-spacing: 3px;
+  color: var(--dim);
+}
+
+.recap-label.pink {
+  color: var(--pink);
+  margin-bottom: 6px;
+}
+
+.recap-label.yellow {
+  color: var(--yellow);
+}
+
+.recap-alias,
+.recap-tier {
+  font-family: var(--display);
+  font-style: italic;
+  font-size: clamp(20px, 4.2vh, 36px);
+  line-height: 1.1;
+}
+
+.recap-alias {
+  color: var(--cyan);
+  text-shadow: 0 0 14px rgba(25, 240, 255, 0.55), 3px 3px 0 #05030f;
+}
+
+.recap-tier {
+  color: var(--pink);
+  text-shadow: 0 0 14px rgba(255, 43, 214, 0.7), 3px 3px 0 #05030f;
+}
+
+.recap-pips {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.recap-pips i {
+  width: clamp(26px, 3.2vw, 46px);
+  height: 7px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.recap-pips i.on {
+  background: var(--pink);
+  box-shadow: 0 0 8px rgba(255, 43, 214, 0.8);
+}
+
+.recap-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 26px);
+  min-height: 0;
+}
+
+.recap-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(4px, 1vh, 10px) clamp(12px, 2vw, 24px);
+  padding: clamp(10px, 2vh, 20px) clamp(14px, 2vw, 24px);
+  background: rgba(22, 12, 66, 0.78);
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 16px rgba(25, 240, 255, 0.3);
+}
+
+.recap-stat {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: clamp(2px, 0.8vh, 8px);
+}
+
+.recap-stat-label {
+  font-size: clamp(9px, 1.5vh, 13px);
+  letter-spacing: 3px;
+  color: var(--dim);
+}
+
+.recap-stat-value {
+  font-family: var(--display);
+  font-style: italic;
+  font-size: clamp(20px, 4.6vh, 40px);
+  line-height: 1.15;
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(25, 240, 255, 0.35), 2px 2px 0 #05030f;
+}
+
+.recap-stat.good .recap-stat-value {
+  color: var(--green);
+}
+
+.recap-stat.bad .recap-stat-value {
+  color: #ff6b7a;
+}
+
+.recap-right {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(10px, 2vh, 20px) clamp(14px, 2vw, 24px);
+  background: rgba(22, 12, 66, 0.78);
+  border: 2px solid var(--pink);
+  box-shadow: 0 0 16px rgba(255, 43, 214, 0.3);
+  min-height: 0;
+}
+
+.recap-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.4vh, 14px);
+  margin-bottom: clamp(8px, 1.6vh, 16px);
+}
+
+.recap-quote {
+  margin: 0;
+}
+
+.recap-quote blockquote {
+  margin: 0;
+  font-style: italic;
+  font-size: clamp(12px, 2.2vh, 19px);
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.recap-quote figcaption {
+  margin-top: 2px;
+  font-size: clamp(9px, 1.5vh, 13px);
+  letter-spacing: 2px;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+
+.recap-quote.empty {
+  color: var(--dim);
+  font-style: italic;
+}
+
+.recap-signoff {
+  margin-top: auto;
+  padding-top: clamp(6px, 1.4vh, 12px);
+  /* keeps a gap above it even when three long quotes fill the panel */
+  position: relative;
+  top: 0;
+  border-top: 2px solid rgba(255, 227, 77, 0.35);
+}
+
+.recap-signoff p {
+  margin: 4px 0 0;
+  font-style: italic;
+  font-size: clamp(12px, 2vh, 17px);
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.recap-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.recap-status {
+  margin-left: auto;
+  font-size: clamp(11px, 1.8vh, 14px);
+  letter-spacing: 1px;
+  color: var(--green);
+}

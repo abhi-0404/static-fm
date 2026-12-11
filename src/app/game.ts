@@ -1,4 +1,6 @@
 import { AudioEngine } from '../audio/audioEngine';
+import { NightClock } from '../game/night';
+import { NightLedger, buildRecap, toRecapFacts, type RecapData } from '../game/recap';
 import { GameRenderer } from '../render/gameRenderer';
 import { NO_INPUT, SIM_DT, type InputState, type SimApi } from '../sim/types';
 import { InputController } from '../ui/input';
@@ -11,6 +13,11 @@ import { GameLoop } from './loop';
 import type { Params } from './params';
 import { createServices, type Services } from './services';
 import { installTestHooks } from './testHooks';
+
+/** The closing monologue must be written within this long, or the card shows without a sign-off line. */
+const SIGN_OFF_WRITE_MS = 8000;
+/** Longest the card waits for the host to finish speaking. */
+const SIGN_OFF_AIR_MS = 30_000;
 
 /** Everything the game needs from the boot code. */
 export interface GameInit {
@@ -40,10 +47,21 @@ export class Game {
   private lastInput: Readonly<InputState> = NO_INPUT;
   private consecutiveErrors = 0;
   private radioPaused = false;
+  /** One session is one night. 'ending' while the host signs off, 'over' once the recap card is up. */
+  private nightPhase: 'running' | 'ending' | 'over' = 'running';
+  private readonly night: NightClock;
+  private readonly ledger = new NightLedger();
+  private recapData: RecapData | null = null;
+  private endingNight: Promise<RecapData | null> | null = null;
+  /** Where the sky's day clock started (?clock=...), so the night runs from there. */
+  private readonly startClock: number;
 
   constructor(private readonly init: GameInit) {
     const { canvas, sim, params } = init;
     this.settings = init.settings;
+    this.night = new NightClock(params.night);
+    this.startClock = params.clock ?? 0;
+    sim.events.onAny((e) => this.ledger.record(e));
     this.renderer = new GameRenderer(canvas, sim.state.world, {
       quality: params.quality ?? init.settings.quality,
       autoQuality: !params.test,
@@ -77,7 +95,8 @@ export class Game {
     this.loop = new GameLoop({
       step: () => this.step(),
       frame: (alpha, dt) => this.frame(alpha, dt),
-      simPaused: () => params.test || (this.phase === 'play' ? (this.ui?.modal ?? 'none') !== 'none' : !this.init.attract),
+      simPaused: () =>
+        params.test || this.nightPhase !== 'running' || (this.phase === 'play' ? (this.ui?.modal ?? 'none') !== 'none' : !this.init.attract),
     });
     this.loop.start();
   }
@@ -102,16 +121,17 @@ export class Game {
       gigs: services.gigs,
       getSettings: () => this.settings,
       onSettingsChange: (s) => this.applySettings(s, false),
-      onRestart: () => {
-        const q = new URLSearchParams(window.location.search);
-        q.set('seed', String(Math.floor(Math.random() * 1_000_000)));
-        window.location.search = q.toString();
-      },
+      onRestart: () => this.anotherNight(),
       onToggleMute: () => this.toggleMute(),
       onboarding: !params.test,
+      fame: services.fame,
+      onSignOff: () => void this.endNight('early'),
+      onAnotherNight: () => this.anotherNight(),
     });
     this.ui.setPlaying(true);
     this.renderer.setAttract(false);
+    this.renderer.setClockDriven(true);
+    this.renderer.setClock(this.night.skyClock(0, this.startClock));
     this.renderer.capture(sim.state);
     this.phase = 'play';
     this.input.enabled = true;
@@ -126,8 +146,88 @@ export class Game {
           const p = this.renderer.rig.camera.position;
           return { x: p.x, y: p.y, z: p.z };
         },
+        fame: () => services.fame.snapshot(),
+        endNight: () => this.endNight('early'),
+        night: () => ({ phase: this.nightPhase, progress: this.night.progress(sim.state.time), lengthS: this.night.lengthSeconds }),
+        recap: () => this.recapData,
       });
     }
+  }
+
+  /** "Another night": a fresh city with a new seed, nothing carried over. */
+  private anotherNight(): void {
+    const q = new URLSearchParams(window.location.search);
+    q.set('seed', String(Math.floor(Math.random() * 1_000_000)));
+    window.location.search = q.toString();
+  }
+
+  /**
+   * End the night: stop the sim, let the host sign off on air, then show the recap card.
+   * Safe to call more than once (the same promise comes back). Never rejects. In test mode the card shows as soon
+   * as the monologue is written, without waiting for it to be spoken.
+   */
+  endNight(reason: 'time' | 'early' = 'early'): Promise<RecapData | null> {
+    if (this.endingNight) return this.endingNight;
+    this.endingNight = this.runEndNight(reason);
+    return this.endingNight;
+  }
+
+  private async runEndNight(_reason: 'time' | 'early'): Promise<RecapData | null> {
+    const { params } = this.init;
+    const ui = this.ui;
+    const services = this.services;
+    if (!ui || !services || this.phase !== 'play') return null;
+    this.nightPhase = 'ending';
+    ui.closeModal();
+    ui.setSigningOff(true);
+    this.input.enabled = false;
+
+    // In test mode nothing ticks the radio on its own, so pump it while the monologue is being written.
+    const pump = params.test ? window.setInterval(() => services.radio.update(SIM_DT), 16) : 0;
+    let lines: { speaker: string; text: string }[] | null = null;
+    let done: Promise<void> = Promise.resolve();
+    try {
+      const base = this.recapNow(null);
+      const signOff = await Promise.race([
+        services.signOff(toRecapFacts(base)),
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), SIGN_OFF_WRITE_MS)),
+      ]);
+      if (signOff) {
+        lines = signOff.lines;
+        done = signOff.done;
+      }
+    } catch (err) {
+      console.error('[endNight] sign-off failed', err);
+    }
+    if (!params.test && lines) {
+      // Let the host finish (any key skips), but never hold the player for more than half a minute.
+      const skip = (e: KeyboardEvent): void => {
+        if (['r', 'R', 'Enter', 'Escape', ' '].includes(e.key)) services.radio.skip();
+      };
+      window.addEventListener('keydown', skip);
+      await Promise.race([done, new Promise<void>((resolve) => window.setTimeout(resolve, SIGN_OFF_AIR_MS))]);
+      window.removeEventListener('keydown', skip);
+    }
+    window.clearInterval(pump);
+    const data = this.recapNow(lines);
+    this.recapData = data;
+    this.nightPhase = 'over';
+    ui.showRecap(data);
+    return data;
+  }
+
+  /** The recap as it stands now; `signOff` is the closing monologue once it has been written. */
+  private recapNow(signOff: { speaker: string; text: string }[] | null): RecapData {
+    const services = this.services!;
+    return buildRecap({
+      events: this.ledger.events,
+      lines: services.airedLines(),
+      stats: this.init.sim.state.stats,
+      fame: services.fame.snapshot(),
+      alias: services.alias(),
+      signOff,
+      durationS: this.init.sim.state.time,
+    });
   }
 
   /** Apply and persist settings. `initial` skips side effects that were already done at construction. */
@@ -173,6 +273,7 @@ export class Game {
 
   /** One test-driven step: capture, sim, and the per-step services (the live loop updates those per frame). */
   private stepOnce(input: InputState): void {
+    if (this.nightPhase !== 'running') return;
     this.lastInput = input;
     this.renderer.capture(this.init.sim.state);
     this.init.sim.step(input);
@@ -193,6 +294,10 @@ export class Game {
   private frameBody(alpha: number, dt: number): void {
     const { sim, params } = this.init;
     this.input.poll(dt);
+    if (this.phase === 'play' && this.nightPhase === 'running') {
+      this.renderer.setClock(this.night.skyClock(sim.state.time, this.startClock));
+      if (this.night.isOver(sim.state.time)) void this.endNight('time');
+    }
     const state = this.phase !== 'play' && this.init.attract ? this.init.attract.state : sim.state;
     const ui = this.ui;
     const services = this.services;
@@ -207,7 +312,7 @@ export class Game {
         services.radio.update(dt);
         services.gigs.update?.(dt);
       }
-      this.input.enabled = ui.modal === 'none';
+      this.input.enabled = ui.modal === 'none' && this.nightPhase === 'running';
       this.renderer.setTarget(ui.gigTarget);
       ui.update(dt, state, {
         speedFactor: state.player.vehicleId !== null ? this.renderer.speedFactor : 0,

@@ -14,5 +14,8 @@ export function radioCacheKey(req: RadioRequest, seedBuckets = Number.POSITIVE_I
   const { kind, facts } = req;
   const empty = facts.beats.length === 0 && facts.callbacks.length === 0;
   const bucket = empty ? (Number.isFinite(seedBuckets) ? req.seed % seedBuckets : req.seed) : null;
-  return JSON.stringify(['radio', kind, facts.beats, facts.callbacks, bucket]);
+  // A closing monologue quotes this player's own night (gigs, cash, highlights): key on those facts too, so a cached
+  // sign-off is never replayed to a different player who happens to share the same alias.
+  const recap = facts.recap ?? null;
+  return JSON.stringify(['radio', kind, facts.beats, facts.callbacks, bucket, recap]);
 }

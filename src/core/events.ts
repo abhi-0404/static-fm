@@ -38,7 +38,12 @@ export type GameEvent =
   /** `time` is the seconds the gig took. */
   | { type: 'gig_completed'; t: number; gigId: string; title: string; payout: number; bonus: number; time: number }
   | { type: 'gig_failed'; t: number; gigId: string; title: string; reason: string }
-  | { type: 'cash_changed'; t: number; cash: number; delta: number; reason: string };
+  | { type: 'cash_changed'; t: number; cash: number; delta: number; reason: string }
+  /**
+   * The player paid for a repaint at the Spritz & Shine Respray garage: heat cleared, damage repaired, car recoloured.
+   * `cost` is dollars, `color` the NEW hex colour, `street` where the garage is. A chase_ended 'escaped' follows when one was active.
+   */
+  | { type: 'respray'; t: number; cost: number; color: string; street: string };
 
 export type GameEventType = GameEvent['type'];
 export type EventOf<K extends GameEventType> = Extract<GameEvent, { type: K }>;

@@ -1,4 +1,6 @@
+import type { FameSnapshot } from '../game/fame';
 import { EXTRA_GOAL_GRACE } from '../sim/gigs';
+import { resprayCost, resprayStatus } from '../sim/respray';
 import type { ActiveGig, SimState, Vec2 } from '../sim/types';
 import { speedOf } from '../render/kinematics';
 import type { NpcInfoView, ScreenProjector } from './contracts';
@@ -12,6 +14,8 @@ export interface HudContext {
   target: Vec2 | null;
   /** Talkable NPC within range, or null. */
   npc: NpcInfoView | null;
+  /** The player's fame on STATIC FM (tier name and progress bar under the stars). Omitted in fake mode. */
+  fame?: FameSnapshot;
 }
 
 const EDGE_MARGIN = 56;
@@ -46,6 +50,10 @@ export class Hud {
   private readonly markerArrow: HTMLElement;
   private readonly markerLabel = h('div', { class: 'marker-label' });
   private readonly prompt = h('div', { class: 'hud-prompt' });
+  private readonly fameName = h('div', { class: 'hud-fame-name', 'data-testid': 'fame-name', text: 'Who?' });
+  private readonly fameTier = h('div', { class: 'hud-fame-tier', text: 'FAME 0' });
+  private readonly fameFill = h('i', { 'data-testid': 'fame-fill' });
+  private readonly fameWrap: HTMLElement;
 
   private shownCash = 0;
   private lastCash: number | null = null;
@@ -56,6 +64,12 @@ export class Hud {
     for (let i = 0; i < 5; i++) this.stars.push(h('span', { class: 'star', text: '★' }));
     this.starsWrap = h('div', { class: 'hud-stars' }, ...this.stars);
     this.cashWrap = h('div', { class: 'hud-cash' }, h('div', { class: 'hud-label', text: 'CASH' }), this.cash);
+    this.fameWrap = h(
+      'div',
+      { class: 'hud-fame hidden', 'data-testid': 'hud-fame' },
+      h('div', { class: 'hud-fame-row' }, this.fameTier, this.fameName),
+      h('div', { class: 'hud-fame-bar' }, this.fameFill),
+    );
 
     for (let i = 0; i < GAUGE_SEGMENTS; i++) this.gauge.push(h('i'));
     this.speedBox = h(
@@ -84,7 +98,7 @@ export class Hud {
     this.element = h(
       'div',
       { class: 'hud hidden' },
-      h('div', { class: 'hud-top-left' }, this.cashWrap, this.starsWrap, h('div', { class: 'hud-street' }, this.street, this.district)),
+      h('div', { class: 'hud-top-left' }, this.cashWrap, this.starsWrap, this.fameWrap, h('div', { class: 'hud-street' }, this.street, this.district)),
       h('div', { class: 'hud-top-center' }, this.gig),
       this.speedBox,
       this.marker,
@@ -103,6 +117,7 @@ export class Hud {
   update(state: SimState, ctx: HudContext, dt: number): void {
     this.updateCash(state.player.cash, dt);
     this.updateHeat(state);
+    this.updateFame(ctx.fame);
     setText(this.street, state.street || '');
     setText(this.district, state.district ? state.district.toUpperCase() : '');
     this.updateSpeed(state);
@@ -137,6 +152,15 @@ export class Hud {
     for (let i = 0; i < 5; i++) setClass(this.stars[i]!, 'on', i < level);
     setClass(this.starsWrap, 'chase', hot);
     setClass(this.starsWrap, 'cooling', p.heat > 0 && !hot);
+  }
+
+  private updateFame(fame: FameSnapshot | undefined): void {
+    setClass(this.fameWrap, 'hidden', !fame);
+    if (!fame) return;
+    setText(this.fameName, fame.tierName);
+    setText(this.fameTier, `FAME ${fame.tier}`);
+    this.fameFill.style.width = `${Math.round(fame.progress * 100)}%`;
+    this.fameWrap.dataset.tier = String(fame.tier);
   }
 
   private updateSpeed(state: SimState): void {
@@ -223,10 +247,22 @@ export class Hud {
       if (nearCar) parts.push('E  Take the wheel');
     }
     if (ctx.npc) parts.push(`T  Talk to ${ctx.npc.name}`);
+    const spray = respraySay(state);
+    if (spray) parts.push(spray);
     const text = parts.join('     ');
     setText(this.prompt, text);
     setClass(this.prompt, 'hidden', text === '');
   }
+}
+
+/** A hint while the player is at the Spritz & Shine door but the paint job cannot start yet. */
+export function respraySay(state: SimState): string {
+  const status = resprayStatus(state);
+  const cost = money(resprayCost(state.player.heat));
+  if (status === 'too_fast') return `Slow down to roll into Spritz & Shine (${cost})`;
+  if (status === 'no_cash') return `Spritz & Shine needs ${cost}`;
+  if (status === 'cop_near') return 'Spritz & Shine: a cop is watching, shake them first';
+  return '';
 }
 
 /** What is still missing once the last step is reached: the smash quota or shaking the cops. */

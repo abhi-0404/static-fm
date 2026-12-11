@@ -1,6 +1,7 @@
-import type { AIStats } from '../ai/types';
+import type { AIStats, RecapFacts } from '../ai/types';
+import { FameTracker } from '../game/fame';
 import type { SimApi } from '../sim/types';
-import type { AiredLineView, GigBoardView, NpcView, RadioView } from '../ui/contracts';
+import type { AiredLineView, GigBoardView, NpcView, RadioView, SignOffView } from '../ui/contracts';
 import type { AiMode, VoiceMode } from '../ui/settings';
 import type { Params } from './params';
 
@@ -13,6 +14,12 @@ export interface Services {
   aiStats(): AIStats | null;
   /** Every line that has gone on air (for tests and the debug overlay). */
   airedLines(): AiredLineView[];
+  /** The player's notoriety on STATIC FM: fed by the segments that go on air, read by the HUD and the gig director. */
+  fame: FameTracker;
+  /** Run the end of the night: cut the radio and air the closing monologue. Never rejects. */
+  signOff(recap: RecapFacts): Promise<SignOffView>;
+  /** The station's running name for the player, for the recap card. */
+  alias(): string;
   /** Swap the voice engine (settings change). */
   setVoiceMode(mode: VoiceMode, audioCtx: AudioContext | null): void;
   /** Enable or disable the networked and in-browser AI tiers (the template tier is always on). */
@@ -25,6 +32,7 @@ export interface Services {
  */
 export async function createServices(sim: SimApi, params: Params, voice: VoiceMode, ai: AiMode, audioCtx: AudioContext | null): Promise<Services> {
   const lines: AiredLineView[] = [];
+  const fame = new FameTracker();
 
   if (params.fake) {
     const { FakeRadio, FakeNpcs, FakeGigs } = await import('../dev/fakeSim');
@@ -36,6 +44,12 @@ export async function createServices(sim: SimApi, params: Params, voice: VoiceMo
       gigs: new FakeGigs(sim),
       aiStats: () => null,
       airedLines: () => lines,
+      fame,
+      alias: () => 'the Mystery Motorist',
+      signOff: async () => ({
+        lines: [{ speaker: 'Dusty Velour', text: 'That is the night, Port Halcyon. This was STATIC FM. Goodnight.' }],
+        done: Promise.resolve(),
+      }),
       setVoiceMode: () => undefined,
       setAiMode: () => undefined,
     };
@@ -59,7 +73,10 @@ export async function createServices(sim: SimApi, params: Params, voice: VoiceMo
   const station = new RadioStation(sim, router, createVoiceEngine(voice, audioCtx ?? undefined));
   station.onLine((l) => lines.push(l));
 
-  const gigs = new GigDirector(sim, router);
+  const gigs = new GigDirector(sim, router, { fameTier: () => fame.tier });
+  // Every segment that airs and is about the player earns fame; a new tier earns an urgent DJ reaction.
+  station.onAired((a) => void fame.record(a));
+  fame.onTierUp((s) => station.announceFameUp(s.tier, s.tierName));
   const npcs = new NpcManager(sim, router, gigs);
 
   return {
@@ -68,6 +85,12 @@ export async function createServices(sim: SimApi, params: Params, voice: VoiceMo
     gigs,
     aiStats: () => router.stats,
     airedLines: () => lines,
+    fame,
+    alias: () => station.playerAlias,
+    signOff: async (recap) => {
+      const s = await station.signOff(recap);
+      return { lines: s.segment.lines.map((l) => ({ speaker: l.speaker, text: l.text })), done: s.done };
+    },
     setVoiceMode: (mode, ctx) => station.setVoice(createVoiceEngine(mode, ctx ?? undefined)),
     setAiMode: apply,
   };

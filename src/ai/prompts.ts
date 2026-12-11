@@ -37,26 +37,62 @@ const INTRO_ROLE = [
   'Line 2: tease the player: someone just stepped out by our tower, and the host has a feeling about them. Nothing has happened yet, so do not invent events.',
 ].join('\n');
 
+/** Extra instruction for a fame tier-up announcement (a "dj" request whose first beat is "fame_up"). */
+const FAME_ROLE = [
+  'THIS IS A FAME ANNOUNCEMENT: the player just rose to a new fame tier on STATIC FM. Write 1 or 2 lines, all spoken by the host Dusty Velour (voice "host").',
+  'Name the new tier exactly as given in topBeats (it is in quotes), make a joke about being famous on a small radio station, and keep it affectionate.',
+  'Do not invent what made them famous beyond what olderBeats says.',
+].join('\n');
+
+/** Extra instruction for the closing monologue (a "dj" request whose first beat is "recap"). */
+const RECAP_ROLE = [
+  'THIS IS THE CLOSING MONOLOGUE of the night, the last thing the player hears before the recap card. Write 2 to 4 lines, all spoken by the host Dusty Velour (voice "host").',
+  'Use ONLY the numbers and moments in the "recap" object: gigsDone, cashEarned, topSpeedKmh, longestAirS, propsSmashed, chasesEscaped, busts, fameTierName and highlights. Skip any number that is 0.',
+  'Open with the night ending and the fame tier reached, mention one or two stats, retell the single best highlight, and end with a warm sarcastic sign-off. Never mention a stat that is not in "recap".',
+].join('\n');
+
 /** True for the session-opener request: kind "dj" with an "intro" beat first. */
 export function isIntroRequest(req: RadioRequest): boolean {
   return req.kind === 'dj' && req.facts.beatData?.[0]?.kind === 'intro';
+}
+
+/** True for a fame tier-up announcement: kind "dj" with a "fame_up" beat first. */
+export function isFameUpRequest(req: RadioRequest): boolean {
+  return req.kind === 'dj' && req.facts.beatData?.[0]?.kind === 'fame_up';
+}
+
+/** True for the closing monologue: kind "dj" with a "recap" beat first. */
+export function isRecapRequest(req: RadioRequest): boolean {
+  return req.kind === 'dj' && req.facts.beatData?.[0]?.kind === 'recap';
+}
+
+/** The prompt context name of a radio request, or undefined for ordinary segments. */
+export function radioContext(req: RadioRequest): 'intro' | 'fame_up' | 'recap' | undefined {
+  if (isIntroRequest(req)) return 'intro';
+  if (isFameUpRequest(req)) return 'fame_up';
+  if (isRecapRequest(req)) return 'recap';
+  return undefined;
 }
 
 /** Prompt for a radio segment. */
 export function buildRadioPrompt(req: RadioRequest): Prompt {
   const f = req.facts;
   const intro = isIntroRequest(req);
+  const context = radioContext(req);
   const system = [
     `You write the on-air script for STATIC FM 88.8, the radio station of ${WORLD}. The station narrates what the player ACTUALLY just did.`,
     RADIO_ROLES[req.kind],
     ...(intro ? [INTRO_ROLE] : []),
+    ...(context === 'fame_up' ? [FAME_ROLE] : []),
+    ...(context === 'recap' ? [RECAP_ROLE] : []),
     `JSON shape: {"kind":"${req.kind}","lines":[{"speaker":"<name>","voice":"host|caller|news|ad","text":"<line>"}]}`,
     'Refer to the player by playerAlias. Do not repeat anything in recentLines.',
     CONTENT_RULES,
   ].join('\n');
   const user = JSON.stringify({
     segment: req.kind,
-    ...(intro ? { context: 'intro' } : {}),
+    ...(context ? { context } : {}),
+    ...(context === 'recap' && f.recap ? { recap: f.recap } : {}),
     playerAlias: f.playerAlias,
     topBeats: f.beats,
     olderBeats: f.callbacks,
@@ -67,7 +103,7 @@ export function buildRadioPrompt(req: RadioRequest): Prompt {
     timeOfDay: f.timeOfDay,
     recentLines: f.recentLines,
   });
-  return { system, user, maxTokens: 220, temperature: 0.9 };
+  return { system, user, maxTokens: context === 'recap' ? 380 : 220, temperature: 0.9 };
 }
 
 /** Prompt for a gig. The model may only use the landmark ids listed in the request. */
@@ -75,14 +111,15 @@ export function buildGigPrompt(req: GigRequest): Prompt {
   const w = req.world;
   const ids = w.landmarks.map((l) => l.id);
   const ixNote = w.intersectionCount ? ` or "ix:N" with N from 0 to ${w.intersectionCount - 1}` : '';
-  const payoutBase = 150 + 40 * Math.min(w.gigsDone, 20);
+  const fameTier = Math.max(0, Math.min(4, Math.floor(w.fameTier ?? 0)));
+  const payoutBase = 150 + 40 * Math.min(w.gigsDone, 20) + 120 * fameTier;
   const system = [
     `You design one short mission ("gig") for the driving game set in ${WORLD}. The game will execute your JSON, so it must be valid.`,
     'JSON shape: {"id":"short-slug","type":"delivery|pickup|getaway|smash|tour|race","title":"","giver":"","brief":"","steps":[{"label":"","at":"<landmark id>","timeLimit":<seconds 0-300>}],"payout":<integer>,"rules":{}}',
     `Each step "at" MUST be exactly one of these landmark ids: ${ids.join(', ')}${ixNote}. Use 1 to 4 steps.`,
     'rules may contain: maxHeat (1-5, fail above), noDamage (true/false), loseHeatFrom (1-5, getaway only), smashTarget {"kind":"hydrant|mailbox|bench|fruit_stand|cone|trash_can|lamp","count":1-12} (smash type only, required for smash).',
     `Giver must be one of the given giver names. brief: 1 or 2 funny sentences in the giver's voice, under 240 characters. title under 40 characters. payout an integer near ${payoutBase}, between 100 and 1500.`,
-    'Harder gigs (higher gigsDone, higher playerHeat) should have tighter time limits and rules.',
+    'Harder gigs (higher gigsDone, higher playerHeat, higher fameTier) should have tighter time limits and rules. fameTier is the player\'s fame on the radio, 0 (nobody) to 4 (legend): famous players get bigger, riskier, better paying jobs.',
     CONTENT_RULES,
   ].join('\n');
   const user = JSON.stringify({
@@ -90,6 +127,7 @@ export function buildGigPrompt(req: GigRequest): Prompt {
     landmarks: w.landmarks.map((l) => ({ id: l.id, name: l.name, blurb: l.blurb, zone: l.zone })),
     givers: w.givers,
     gigsDone: w.gigsDone,
+    fameTier,
     playerHeat: Math.ceil(w.playerHeat),
     playerCash: w.playerCash,
   });

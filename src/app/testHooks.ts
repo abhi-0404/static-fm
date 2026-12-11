@@ -1,6 +1,8 @@
 import type { AIStats } from '../ai/types';
 import type { GameEvent } from '../core/events';
 import { NO_INPUT, type InputState, type SimApi, type SimState } from '../sim/types';
+import type { FameSnapshot } from '../game/fame';
+import type { RecapData } from '../game/recap';
 import type { AiredLineView } from '../ui/contracts';
 
 /** The object exposed as `window.__game` when the URL has ?test=1. */
@@ -14,6 +16,17 @@ export interface TestHooks {
   readonly ai: AIStats | null;
   /** Current chase-camera position (for camera occlusion checks). */
   camera(): { x: number; y: number; z: number };
+  /** The player's fame on STATIC FM (points, tier, tier name, progress). */
+  fame(): FameSnapshot;
+  /**
+   * End the night now (what "Sign off for the night" does): the sim stops, the host signs off, and the recap card shows.
+   * Resolves with the recap data once the card is up.
+   */
+  endNight(): Promise<RecapData | null>;
+  /** Night state: 'running' | 'ending' | 'over', progress 0..1 and its length in sim seconds. */
+  night(): { phase: 'running' | 'ending' | 'over'; progress: number; lengthS: number };
+  /** The recap shown on the card, or null before the night ends. */
+  recap(): RecapData | null;
   ready: boolean;
 }
 
@@ -31,6 +44,10 @@ export interface TestHookSource {
   radioLines(): AiredLineView[];
   aiStats(): AIStats | null;
   cameraPosition(): { x: number; y: number; z: number };
+  fame(): FameSnapshot;
+  endNight(): Promise<RecapData | null>;
+  night(): { phase: 'running' | 'ending' | 'over'; progress: number; lengthS: number };
+  recap(): RecapData | null;
 }
 
 /** Install window.__game for Playwright and bots. */
@@ -47,6 +64,10 @@ export function installTestHooks(src: TestHookSource): TestHooks {
       return src.aiStats();
     },
     camera: () => src.cameraPosition(),
+    fame: () => src.fame(),
+    endNight: () => src.endNight(),
+    night: () => src.night(),
+    recap: () => src.recap(),
     ready: true,
   };
   window.__game = hooks;

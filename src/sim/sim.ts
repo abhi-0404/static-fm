@@ -15,6 +15,7 @@ import { PedestrianSystem } from './pedestrians';
 import { PlayerController } from './player';
 import { PoliceSystem } from './police';
 import { PropField, generateProps } from './props';
+import { ResprayGarage } from './respray';
 import { PointGrid } from './spatial';
 import { TrafficSystem } from './traffic';
 import {
@@ -54,6 +55,7 @@ class Simulation implements SimApi {
   private readonly peds: PedestrianSystem;
   private readonly police: PoliceSystem;
   private readonly gigs: GigSystem;
+  private readonly respray: ResprayGarage;
   private readonly player: PlayerController;
   private readonly movement: MovementSystem;
   private readonly observer: EventObserver;
@@ -84,6 +86,7 @@ class Simulation implements SimApi {
     this.peds = new PedestrianSystem(this.ctx);
     this.police = new PoliceSystem(this.ctx, this.heat, this.traffic);
     this.gigs = new GigSystem(this.ctx, this.heat);
+    this.respray = new ResprayGarage(this.ctx, this.heat);
     this.player = new PlayerController(this.ctx, this.police);
     this.movement = new MovementSystem(this.ctx, (prop, by) => this.onPropSmashed(prop, by));
     this.observer = new EventObserver(this.ctx);
@@ -101,6 +104,7 @@ class Simulation implements SimApi {
     this.player.syncToVehicle();
     this.observer.update();
     this.police.update(SIM_DT);
+    this.respray.update();
     this.gigs.update(SIM_DT);
   }
 

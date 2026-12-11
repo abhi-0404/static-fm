@@ -1,3 +1,4 @@
+import { garagePos } from '../sim/respray';
 import type { SimState, Vec2, WorldMap } from '../sim/types';
 import { h } from './dom';
 
@@ -78,6 +79,9 @@ export class Minimap {
 
     this.drawRoute(ctx, s);
     this.drawLandmarks(ctx, s);
+    // While wanted, the respray garage gets a pulsing marker (clamped to the rim) so the escape route is easy to find.
+    const garage = state.player.heat > 0 ? garagePos(state) : null;
+    if (garage) this.drawGarage(ctx, garage, s, px, pz, heading);
     this.drawPolice(ctx, state, s);
     if (this.highlight) this.drawHighlight(ctx, this.highlight, s, px, pz);
     if (target) this.drawTarget(ctx, target, s, px, pz);
@@ -147,6 +151,38 @@ export class Minimap {
       ctx.fill();
       ctx.stroke();
     }
+  }
+
+  /** Spritz & Shine: a pink pulse with a paint drop, drawn upright even though the map rotates. */
+  private drawGarage(ctx: CanvasRenderingContext2D, g: Vec2, s: number, px: number, pz: number, heading: number): void {
+    const dx = g.x - px;
+    const dz = g.z - pz;
+    const d = Math.hypot(dx, dz);
+    const limit = VIEW_RADIUS_M - 16;
+    const k = d > limit ? limit / d : 1;
+    const pulse = 1 + 0.2 * Math.sin(this.time * 4);
+    const u = 1 / s;
+    ctx.save();
+    ctx.translate(px + dx * k, pz + dz * k);
+    ctx.rotate(Math.PI / 2 + heading);
+    ctx.fillStyle = 'rgba(255,43,214,0.35)';
+    ctx.strokeStyle = '#ff2bd6';
+    ctx.lineWidth = 2.5 * u;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11 * pulse * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0b0720';
+    ctx.lineWidth = 1.2 * u;
+    ctx.beginPath();
+    ctx.moveTo(0, -6 * u);
+    ctx.bezierCurveTo(5 * u, -0.5 * u, 5 * u, 5 * u, 0, 5 * u);
+    ctx.bezierCurveTo(-5 * u, 5 * u, -5 * u, -0.5 * u, 0, -6 * u);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawPolice(ctx: CanvasRenderingContext2D, state: SimState, s: number): void {

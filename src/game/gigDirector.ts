@@ -12,6 +12,11 @@ const BOARD_SIZE = 3;
 const CHECK_EVERY_S = 1.5;
 const MAX_PAYOUT = 5000;
 
+export interface GigDirectorOptions {
+  /** The player's fame tier on STATIC FM (0-4). Higher tiers ask the generators for harder, better paying gigs. */
+  fameTier?: () => number;
+}
+
 export interface GigOptions {
   /** Multiplies the generated payout (tip-offs and favours). */
   payoutMultiplier?: number;
@@ -24,7 +29,7 @@ export class GigDirector {
   private inflight = false;
   private nextStartMultiplier = 1;
 
-  constructor(private readonly sim: SimApi, private readonly ai: AIRouter) {
+  constructor(private readonly sim: SimApi, private readonly ai: AIRouter, private readonly opts: GigDirectorOptions = {}) {
     this.rng = new Rng(hashString(`gigs:${sim.state.world.seed}`));
     this.offEvents = sim.events.on('gig_started', () => this.applyStartBonus());
   }
@@ -83,8 +88,14 @@ export class GigDirector {
       playerCash: s.player.cash,
       gigsDone: s.stats.gigsDone,
       intersectionCount: s.world.intersections.length,
+      fameTier: this.currentFameTier(),
     };
     return { world, type, seed: this.rng.int(1, 0x7fffffff) };
+  }
+
+  private currentFameTier(): number {
+    const tier = this.opts.fameTier?.() ?? 0;
+    return Number.isFinite(tier) ? Math.max(0, Math.min(4, Math.floor(tier))) : 0;
   }
 
   private withMultiplier(spec: GigSpec, multiplier: number): GigSpec {

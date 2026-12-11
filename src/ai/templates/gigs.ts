@@ -25,13 +25,15 @@ function bindSpots(world: GigWorldInfo, tpl: GigTemplate, rng: Rng): Record<Spot
 }
 
 /** Difficulty: more smashing, less time, tighter heat rules as the player completes gigs. */
-function scale(tpl: GigTemplate, gigsDone: number): { rules: GigSpec['rules']; timeFactor: number; payoutFactor: number } {
-  const tier = Math.min(gigsDone, 12);
+function scale(tpl: GigTemplate, gigsDone: number, fameTier = 0): { rules: GigSpec['rules']; timeFactor: number; payoutFactor: number } {
+  // Fame counts as extra experience: each tier is worth two completed gigs of difficulty and pays 15% more on top.
+  const fame = Math.max(0, Math.min(4, Math.floor(fameTier)));
+  const tier = Math.min(gigsDone + 2 * fame, 12);
   const rules: GigSpec['rules'] = { ...tpl.rules };
   if (rules.smashTarget) rules.smashTarget = { ...rules.smashTarget, count: Math.min(12, rules.smashTarget.count + Math.floor(tier / 3)) };
   if (rules.loseHeatFrom !== undefined) rules.loseHeatFrom = Math.min(5, rules.loseHeatFrom + Math.floor(tier / 4));
   if (rules.maxHeat !== undefined && tier >= 8) rules.maxHeat = Math.max(1, rules.maxHeat - 1);
-  return { rules, timeFactor: Math.max(0.7, 1 - 0.03 * tier), payoutFactor: 1 + 0.1 * tier };
+  return { rules, timeFactor: Math.max(0.7, 1 - 0.03 * tier), payoutFactor: 1 + 0.1 * tier + 0.15 * fame };
 }
 
 function clamp(text: string, max: number): string {
@@ -51,7 +53,7 @@ export class GigGrammar {
     const tpl = pool.find((t) => t.title === title) ?? pool[0]!;
     const spots = bindSpots(world, tpl, rng);
     const names = { a: spots.a.name, b: spots.b.name, c: spots.c.name };
-    const { rules, timeFactor, payoutFactor } = scale(tpl, world.gigsDone);
+    const { rules, timeFactor, payoutFactor } = scale(tpl, world.gigsDone, world.fameTier);
     const giver = world.givers.length > 0 ? rng.pick(world.givers).name : DEFAULT_GIVER;
     return {
       id: `tpl-${req.seed.toString(36)}`,

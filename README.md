@@ -22,7 +22,7 @@ Built for the Ultimate AI Game Hackathon (Starfield Labs, 2026-2027).
 | Skip radio segment | R | LB |
 | Mute music | M | Back |
 | Debug overlay (fps, AI tier stats) | F3 | |
-| Pause | Esc | Start |
+| Pause (and "Sign off for the night") | Esc | Start |
 
 ## How AI is used
 
@@ -30,6 +30,13 @@ Built for the Ultimate AI Game Hackathon (Starfield Labs, 2026-2027).
 1. **Reactive radio.** The sim emits factual events: crashes, near misses, big air, smashed props, chases, busts, gigs, landmarks. The radio director scores them for salience, folds bursts together ("4 hydrants in 10 seconds on Gullwing Ave") and keeps callbacks. It then decides when to cut in: big moments interrupt within about a second, and quieter stretches get fillers (callers, traffic, news, ads). A model writes the segment using **only those facts**, and the station voices it.
 2. **Characters with memory.** Four original characters sit at landmarks: a fixer, a rival racer, a crooked-but-lovable cop and a conspiracy-minded radio intern. You can talk to them in free text or with quick replies. Each one keeps structured memories of you, such as your busts, the gigs you did and what you said. Their replies can trigger real game verbs: offer a gig, give a discount, tip you off, or quietly lower your heat (rate limited).
 3. **Generated gigs.** Missions are written by a model against a typed schema (goal steps, targets, time limits, twists). They are validated against the actual city before the game accepts them, so the text is creative but gameplay is always legal.
+
+## Progression
+A session is one in-game night (12 minutes, from golden hour to sunrise). Three systems tie the game to the radio.
+
+- **Fame.** Every segment STATIC FM airs about you (it has beats from real events, not the intro or a filler) earns fame, scaled by how big the moment was: a bust is worth far more than a hydrant. Five tiers, shown under the stars with a thin progress bar: Who?, Local Rumour, Caller Favourite, Front Page, Port Halcyon Legend. Each tier-up shows a toast and makes Dusty Velour cut in with an urgent shout-out (a `dj` segment with a `fame_up` beat; remote prompt and template variants for each tier). Fame gates the contract board: the gig director passes your tier to the generators, so famous players are offered harder, better paying gigs (the template tier scales both, and the validator will not let a model underpay a famous player).
+- **Spritz & Shine Respray.** A garage on Tumbleweed Street, marked on the minimap while you have heat. Roll in slowly (under 5 m/s) while wanted with enough cash (150 per star) and the car is repainted a new colour, fully repaired, and your heat drops to zero (the chase ends as an escape). It will not work if a cop is within 25 m ("they saw you go in"). The radio reacts at salience 7, and the HUD tells you why when it will not start. It emits a `respray` event.
+- **The night recap.** When the night runs out (or you choose "Sign off for the night" in the pause menu), the sim stops and the host airs a 2-4 line closing monologue written from your night's facts (press R, Enter or Esc to skip it). Then a full-screen card, "YOUR NIGHT ON STATIC FM", shows the alias the station gave you, the fame tier you reached, your stats (gigs, cash earned, top speed, longest air, props smashed, chases escaped and busts), the three best lines that really aired (highest salience, with who said them) and the host's sign-off. **Another night** starts a fresh city with a new seed and keeps nothing, **Copy recap** puts a short text version on the clipboard, and **Save card** downloads a 1600x900 PNG that the game draws itself.
 
 ### Three tiers, always playable
 | Tier | Where | When |
@@ -56,15 +63,17 @@ pnpm mock-ai        # optional: local mock of the AI server on :8787
 Useful URL params:
 - `?seed=N`: a fixed city and traffic seed.
 - `?quality=low|medium|high`
-- `?clock=0..1`: time of day.
+- `?clock=0..1`: where the sky starts (the night runs from there towards sunrise).
+- `?night=seconds`: length of one night in sim seconds (default 720, so 12 minutes; use a small value to see the recap quickly).
 - `?fake=1`: renderer-only dev city.
-- `?test=1`: test hooks on `window.__game`.
+- `?test=1`: test hooks on `window.__game` (`step`, `state`, `events`, `radioLines`, `fame()`, `night()`, `recap()` and `endNight()`).
 
 ## Tests
 ```bash
 pnpm typecheck
 pnpm test           # unit tests + seeded bot soak (random driver, chaos/police bot, gig-completion bot)
-pnpm test:e2e       # Playwright: boots the real game in Chromium, drives, opens the contract board, starts a gig
+pnpm test:e2e       # Playwright: boots the real game in Chromium, drives, opens the contract board, starts a gig,
+                    # then respray, fame and the night recap card (Copy, Save, Another night)
 ```
 The simulation is pure TypeScript with no three.js and no DOM. That lets bots play tens of thousands of deterministic ticks in Node and check that nothing goes NaN, out of bounds or soft-locked, and that every gig type can be completed.
 
@@ -76,7 +85,7 @@ src/sim      pure deterministic simulation: city generation, arcade vehicle phys
 src/ai       AIProvider tiers (remote, browser, template), router with timeouts, validation, cache
 src/radio    director (salience, beats, scheduling), station (queue, ducking), voice engines
 src/npc      personas, structured memory, conversation manager with game-verb actions
-src/game     gig director (keeps the contract board stocked)
+src/game     gig director (keeps the contract board stocked), fame tiers, the night clock and the recap assembly
 src/render   three.js renderer: chunk-merged city, instanced cars/peds/props, sky, water, camera
 src/ui       DOM HUD, minimap with GPS, radio panel, contract board, chat, menus, input
 src/audio    procedural music and SFX with Web Audio

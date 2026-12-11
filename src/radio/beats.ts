@@ -25,6 +25,8 @@ export const BASE_SALIENCE: Record<BeatKind, number> = {
   gig_done: 8,
   big_air: 7,
   crash_cop: 7,
+  /** Paying the Spritz & Shine garage to vanish from the cops. */
+  respray: 7,
   gig_failed: 6,
   car_stolen: 5,
   heat_up: 5,
@@ -40,6 +42,9 @@ export const BASE_SALIENCE: Record<BeatKind, number> = {
   idle: 0,
   /** The session opener: aired by the station itself on start, not scored from an event. */
   intro: 0,
+  /** Tier-ups and the closing monologue are requested by the station itself, not scored from an event. */
+  fame_up: 8,
+  recap: 9,
 };
 
 const KMH = 3.6;
@@ -139,6 +144,12 @@ export function phrase(d: BeatData, alias: string): string {
       return `${alias} is cruising ${d.street ?? 'around town'}`;
     case 'intro':
       return `${alias} has just arrived in Port Halcyon and stepped out by the STATIC FM tower`;
+    case 'respray':
+      return `${alias} paid $${d.amount} at the Spritz & Shine Respray garage${on} and drove out ${d.color}, with the heat gone`;
+    case 'fame_up':
+      return `${alias} just rose to fame tier ${d.count} on STATIC FM: "${d.title}"`;
+    case 'recap':
+      return `${alias}'s night on STATIC FM is over and the host is signing off`;
   }
 }
 
@@ -169,6 +180,8 @@ export function beatFromEvent(e: GameEvent): { data: BeatData; salience: number 
       return pack({ kind: 'gig_done', title: e.title, amount: e.payout + e.bonus });
     case 'gig_failed':
       return pack({ kind: 'gig_failed', title: e.title });
+    case 'respray':
+      return pack({ kind: 'respray', street: e.street, color: colorName(e.color), amount: e.cost });
     default:
       return undefined;
   }

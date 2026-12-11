@@ -48,3 +48,32 @@ Root causes and the planned fix for each:
   | low | 59.7 | 16.8 ms | 33 ms |
 
 - Note: rAF is throttled when the window is occluded. perf.mjs disables backgrounding so the numbers stay valid with the screen off.
+
+## 2026-12-11: progression loop (fame, respray garage, night recap) verification
+- Added the fame ladder, the Spritz & Shine respray garage and the "Your night on STATIC FM" recap card. New files: `src/game/{fame,night,recap}.ts`, `src/sim/respray.ts`, `src/ui/{recapCard,recapCanvas,recapFormat}.ts`.
+- `pnpm lint` (tsc + dash check): clean.
+- `pnpm test`: 27 files, 298 tests passed. The new unit files are `fame` (7), `recap` (10), `nightRadio` (12) and `sim.respray` (5).
+- One full run on a machine at 100% CPU (other apps) showed 1 failed and 297 passed in a loaded bot or timing test. The failing test was not captured. An immediate full rerun was 298 of 298, and the five radio and progression unit files passed 3 more times in a row.
+- `pnpm build`: ok.
+- `pnpm test:e2e`: 4 passed. That is 2 existing smoke tests plus 2 new night tests. The new checks cover:
+  - Respray: FRESH PAINT toast, heat 0, cash minus $300.
+  - Fame: tier-up toast and the urgent fame_up DJ segment.
+  - Recap: stats, quotes, the sim stays paused, Copy recap, Save card downloads a PNG.
+  - "Another night": new seed, clean state.
+  - The pause menu sign-off.
+  - The night ending on its own clock.
+- Flake found and fixed: on a loaded machine the pause-menu sign-off confirm window (a short timer) lapsed between two Playwright clicks. The test now does both clicks in one page task and uses longer timeouts.
+- Screenshots (`scripts/shots-recap.mjs`, 1280x720 and 1920x1080): HUD fame bar, garage on the minimap, FRESH PAINT toast, the recap card and the saved PNG. The saved PNG had its sign-off overlapping the quotes. This was fixed and checked again at 1280x720.
+
+## 2026-12-11: review pass on the progression loop
+- Reviewer findings fixed:
+  - Cached sign-off could replay another player's night: the radio cache key now includes the recap facts. This applies to both the client router and the Worker (`src/ai/cacheKey.ts`). It is covered by `tests/unit/cacheKey.test.ts`.
+  - The sign-off could miss the 8 s card window:
+    - The recap request is now capped at 4 s of model time, then falls back to templates.
+    - It jumps to the front of the special queue.
+    - Pending fame_up reactions are dropped at sign-off.
+  - A held Enter or Space could auto-click ANOTHER NIGHT: the recap card now focuses the dialog, not the button.
+- `pnpm lint`: clean.
+- `pnpm test`: 28 files, 301 passed.
+- `pnpm build`: ok.
+- `pnpm test:e2e`: 4 passed (2.7 m).

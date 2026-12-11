@@ -152,6 +152,11 @@ export class GameRenderer {
     this.sky.setClock(clock);
   }
 
+  /** Hand the sky to the night clock: from now on the time of day only changes through setClock. */
+  setClockDriven(on: boolean): void {
+    this.sky.setDriven(on);
+  }
+
   /** Name of the current moment of the day, for radio chatter. */
   get timeOfDay(): string {
     return this.sky.env.label;

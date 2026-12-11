@@ -41,6 +41,20 @@ export const RadioRequestSchema = z.object({
     timeOfDay: short(30),
     playerAlias: short(60),
     recentLines: z.array(short(280)).max(8),
+    recap: z
+      .object({
+        gigsDone: z.number().int().min(0).max(10000),
+        cashEarned: finite.min(0).max(1e9),
+        topSpeedKmh: finite.min(0).max(2000),
+        longestAirS: finite.min(0).max(600),
+        propsSmashed: z.number().int().min(0).max(100000),
+        chasesEscaped: z.number().int().min(0).max(10000),
+        busts: z.number().int().min(0).max(10000),
+        fameTier: z.number().int().min(0).max(4),
+        fameTierName: short(40),
+        highlights: z.array(short(240)).max(6),
+      })
+      .optional(),
   }),
   seed: z.number().int().min(0).max(0xffffffff),
 });
@@ -53,6 +67,7 @@ export const GigRequestSchema = z.object({
     playerCash: finite.min(-1e9).max(1e9),
     gigsDone: z.number().int().min(0).max(10000),
     intersectionCount: z.number().int().min(0).max(5000).optional(),
+    fameTier: z.number().int().min(0).max(4).optional(),
   }),
   type: z.enum(GIG_TYPES).optional(),
   seed: z.number().int().min(0).max(0xffffffff),

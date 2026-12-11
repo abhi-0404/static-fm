@@ -41,6 +41,9 @@ flowchart LR
 | `src/ai/templates/` | Grammar engine with a no-repeat shuffle. It fills slots from structured beat data. |
 | `src/radio/director.ts` | Turns raw events into salient beats, decides when to interrupt and picks the segment kind |
 | `src/radio/station.ts` | Queue, prefetch, music ducking, skip/pause, stale-segment dropping |
+| `src/game/fame.ts` | Pure fame tiers: every aired segment about the player earns fame by salience; tier-ups trigger a `fame_up` DJ segment and feed the gig director |
+| `src/sim/respray.ts` | The Spritz & Shine garage rules (slow, wanted, cash, no cop within 25 m): repaint, repair, clear heat, emit `respray` |
+| `src/game/recap.ts`, `night.ts` | The night (a sim-time clock the sky follows) and the pure assembly of the recap card from events, aired lines and stats |
 | `src/npc/manager.ts` | Personas, structured memory, and maps model "actions" to rate-limited game verbs |
 | `server/worker.ts` | Cloudflare Worker: server-side prompts and personas, Zod request validation, a global daily cap in a Durable Object, per-session and per-IP limits, model fallback on deprecation, response cache |
 | `src/render/` | Static city merged per 64 m chunk; instanced cars, peds and props; quality governor |

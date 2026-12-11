@@ -3,6 +3,7 @@
  * Shared by the router (client) and the Worker (so bad answers are never cached). No DOM, no Vite.
  */
 import type { GigSpec } from '../sim/types';
+import { isFameUpRequest, isRecapRequest } from './prompts';
 import {
   GigSpecSchema,
   NpcReplySchema,
@@ -52,6 +53,9 @@ export function validateRadio(raw: unknown, req: RadioRequest, tier: TierId): Ch
   if (!parsed.success) return fail(`radio schema: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
   if (parsed.data.kind !== req.kind) return fail(`radio kind mismatch: wanted ${req.kind}`);
   for (const l of parsed.data.lines) if (!isCleanText(l.text) || !isCleanText(l.speaker)) return fail('radio content filter');
+  // The closing monologue is a 2-4 line speech, a tier-up announcement a short 1-3 line shout-out.
+  if (isRecapRequest(req) && parsed.data.lines.length < 2) return fail('recap needs 2 to 4 lines');
+  if (isFameUpRequest(req) && parsed.data.lines.length > 3) return fail('fame_up needs 1 to 3 lines');
   return { ok: true, value: { ...parsed.data, source: tier } };
 }
 
@@ -84,7 +88,10 @@ export function validateGig(raw: unknown, req: GigRequest, tier: TierId, uniqueI
   const rules = { ...spec.rules };
   if (spec.type === 'getaway' && rules.loseHeatFrom === undefined) rules.loseHeatFrom = 2;
   if (spec.type !== 'smash') delete rules.smashTarget;
+  // Fame gates pay: a famous player is never offered a rookie rate, whatever the model wrote.
+  const fameTier = Math.max(0, Math.min(4, Math.floor(req.world.fameTier ?? 0)));
+  const payout = Math.min(5000, Math.max(spec.payout, 100 + 60 * fameTier));
   const knownGiver = req.world.givers.some((g) => g.name === spec.giver);
   const giver = knownGiver || req.world.givers.length === 0 ? spec.giver : req.world.givers[0]!.name;
-  return { ok: true, value: { ...spec, id: uniqueId, giver, rules, source: tier } };
+  return { ok: true, value: { ...spec, id: uniqueId, giver, rules, payout, source: tier } };
 }
