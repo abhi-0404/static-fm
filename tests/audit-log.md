@@ -28,3 +28,23 @@ Root causes and the planned fix for each:
 - P1: the Worker accepts a client-supplied persona. Look personas up on the server.
 - P1: the rate limit of 8/min is too tight.
 - P1: requests with no Origin header pass CORS.
+
+## 2026-12-12: fix loop 1 verification
+- Fixes landed for every P0 and P1 item except the Worker deploy, which is blocked on a Cloudflare account. See the commits 18f14a0 and adbb2af.
+- `pnpm lint` (tsc + dash check): clean.
+- `pnpm test`: 23 files, 264 tests passed.
+- `pnpm build`: ok. The Kokoro worker is a separate 2.2 MB chunk.
+- `pnpm test:e2e`: 2 passed (34 s). The checks cover:
+  - Gig step toasts never exceed the step total.
+  - Abandoning a gig works from both the board and the pause menu.
+  - The camera is never inside a building after a teleport.
+  - Test mode never persists settings.
+- Real-GPU perf (scripts/perf.mjs, headed Chromium, Intel integrated graphics, 1920x1080, about 17 s of driving):
+
+  | Quality | Avg fps | p95 frame | Max frame |
+  |---|---|---|---|
+  | high | 59.3 | 16.8 ms | 67 ms |
+  | medium | 52.9 | 16.9 ms | one 788 ms hitch (probably a first-use shader compile) |
+  | low | 59.7 | 16.8 ms | 33 ms |
+
+- Note: rAF is throttled when the window is occluded. perf.mjs disables backgrounding so the numbers stay valid with the screen off.
